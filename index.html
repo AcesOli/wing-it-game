@@ -371,6 +371,7 @@
 <script type="module">
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+import { RGBELoader } from 'three/addons/loaders/RGBELoader.js';
 
 (() => {
   if (!THREE || !THREE.Scene) {
@@ -895,10 +896,15 @@ import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
   const skyDome = new THREE.Mesh(skyGeo, skyMat);
   scene.add(skyDome);
 
-  // PMREM Environment Map baked from sky dome for realistic PBR reflections
+  // PMREM Environment Map (Real Poly Haven 1k HDRI when loaded, sky-dome fallback otherwise)
   const pmrem = new THREE.PMREMGenerator(renderer);
   let envRT = null;
+  let hdriEnvTex = null;
   function rebuildEnvMap() {
+    if (hdriEnvTex) {
+      scene.environment = hdriEnvTex;
+      return;
+    }
     const envScene = new THREE.Scene();
     const envSky = new THREE.Mesh(new THREE.SphereGeometry(50, 16, 12), skyMat);
     envScene.add(envSky);
@@ -1290,12 +1296,88 @@ import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
     };
   }
 
+  let planeModels = { scout: null, cargo: null, passenger: null };
+
   function rebuildPlaneMesh() {
     while (planeGroup.children.length) planeGroup.remove(planeGroup.children[0]);
     planePartsMeshes = []; boostFlames = []; propGroup = null;
     controlSurfaces = { leftAileron: null, rightAileron: null, elevators: [], rudder: null, wingTips: [] };
 
     const st = getEquippedStats();
+
+    // If real 3D GLB aircraft model is loaded for this fuselage, use it!
+    if (planeModels[st.f.id]) {
+      const model = planeModels[st.f.id].clone();
+      model.traverse(c => {
+        if (c.isMesh) {
+          c.castShadow = true;
+          c.receiveShadow = true;
+          if (c.material) {
+            c.material = c.material.clone();
+            c.material.envMapIntensity = 1.45;
+          }
+          planePartsMeshes.push(c);
+        }
+      });
+      planeGroup.add(model);
+
+      // Wingtip contrail emitter anchors
+      const halfSpan = st.f.id === 'passenger' ? 4.4 : st.f.id === 'cargo' ? 4.0 : 3.6;
+      for (const side of [-1, 1]) {
+        const nav = new THREE.Mesh(
+          new THREE.SphereGeometry(0.09, 8, 8),
+          new THREE.MeshBasicMaterial({ color: side < 0 ? 0xff2a2a : 0x22ff55 })
+        );
+        nav.position.set(side * halfSpan, 0.25, 0.2);
+        planeGroup.add(nav);
+        controlSurfaces.wingTips.push(nav);
+      }
+
+      // Attach Water Pontoons if equipped
+      if (st.hasPontoons) {
+        const pMat = new THREE.MeshPhysicalMaterial({ color: 0xea580c, metalness: 0.28, roughness: 0.34, clearcoat: 0.6 });
+        const strutMat = new THREE.MeshStandardMaterial({ color: 0xcbd5e1, metalness: 0.9, roughness: 0.2 });
+        for (const sx of [-1.4, 1.4]) {
+          const pont = new THREE.Mesh(new THREE.CylinderGeometry(0.32, 0.38, 4.4, 14), pMat);
+          pont.rotation.x = Math.PI / 2; pont.position.set(sx, -1.45, 0);
+          planeGroup.add(pont); planePartsMeshes.push(pont);
+          const nose = new THREE.Mesh(new THREE.ConeGeometry(0.32, 1.0, 14), pMat);
+          nose.rotation.x = -Math.PI / 2; nose.position.set(sx, -1.45, -2.7);
+          planeGroup.add(nose); planePartsMeshes.push(nose);
+          for (const sz of [-0.9, 0.9]) {
+            const st1 = new THREE.Mesh(new THREE.CylinderGeometry(0.055, 0.055, 1.35, 8), strutMat);
+            st1.position.set(sx * 0.78, -0.82, sz); st1.rotation.z = sx > 0 ? 0.38 : -0.38;
+            planeGroup.add(st1); planePartsMeshes.push(st1);
+          }
+        }
+      }
+
+      // Attach Rocket Boosters if equipped
+      if (st.hasBooster) {
+        const metalChrome = new THREE.MeshStandardMaterial({ color: 0xcbd5e1, metalness: 0.94, roughness: 0.16 });
+        for (const sx of [-1.55, 1.55]) {
+          const b = new THREE.Mesh(new THREE.CylinderGeometry(0.26, 0.3, 1.85, 14), new THREE.MeshPhysicalMaterial({ color: 0xdc2626, metalness: 0.5, roughness: 0.28, clearcoat: 0.8 }));
+          b.rotation.x = Math.PI / 2; b.position.set(sx, 0.15, 1.35);
+          planeGroup.add(b); planePartsMeshes.push(b);
+          const cone = new THREE.Mesh(new THREE.ConeGeometry(0.26, 0.6, 14), metalChrome);
+          cone.rotation.x = -Math.PI / 2; cone.position.set(sx, 0.15, 0.12);
+          planeGroup.add(cone); planePartsMeshes.push(cone);
+          const flame = new THREE.Mesh(new THREE.ConeGeometry(0.32, 2.8, 12), new THREE.MeshBasicMaterial({ color: 0xfbbf24 }));
+          flame.rotation.x = Math.PI / 2; flame.position.set(sx, 0.15, 3.5);
+          flame.visible = false;
+          planeGroup.add(flame); boostFlames.push(flame);
+        }
+      }
+
+      parachuteMesh = new THREE.Mesh(
+        new THREE.SphereGeometry(4.6, 18, 12, 0, Math.PI * 2, 0, Math.PI / 2),
+        new THREE.MeshStandardMaterial({ color: 0xf43f5e, side: THREE.DoubleSide, roughness: 0.8 })
+      );
+      parachuteMesh.position.set(0, 4.6, 0); parachuteMesh.visible = false;
+      planeGroup.add(parachuteMesh);
+      return;
+    }
+
     const fusePBR = createAircraftPBR(st.f.color);
     const wingPBR = createAircraftPBR(st.w.color);
 
@@ -2368,10 +2450,58 @@ import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
     }, undefined, (err) => { console.warn('rock_face_01 load failed:', err); });
   }
 
+  function loadRealPlanesAndHDRI() {
+    if (location.protocol === 'file:') return;
+
+    // 1. Load real Poly Haven 1k HDRI for photorealistic sky/cloud reflections
+    const rgbe = new RGBELoader();
+    rgbe.load('./assets/hdri/sky_1k.hdr', (hdrTex) => {
+      hdrTex.mapping = THREE.EquirectangularReflectionMapping;
+      if (envRT) envRT.dispose();
+      envRT = pmrem.fromEquirectangular(hdrTex);
+      hdriEnvTex = envRT.texture;
+      scene.environment = hdriEnvTex;
+      hdrTex.dispose();
+    }, undefined, (err) => { console.warn('HDRI load failed:', err); });
+
+    // 2. Load real 3D GLB aircraft models (Scout eVTOL, Cargo B737, Passenger A350)
+    const loader = new GLTFLoader();
+    const specs = [
+      { id: 'scout', url: './assets/planes/scout.glb', targetSpan: 7.4 },
+      { id: 'cargo', url: './assets/planes/cargo.glb', targetSpan: 8.6 },
+      { id: 'passenger', url: './assets/planes/passenger.glb', targetSpan: 9.4 }
+    ];
+    for (const sp of specs) {
+      loader.load(sp.url, (gltf) => {
+        const root = new THREE.Group();
+        const raw = gltf.scene;
+        const box = new THREE.Box3().setFromObject(raw);
+        const size = new THREE.Vector3();
+        const center = new THREE.Vector3();
+        box.getSize(size);
+        box.getCenter(center);
+        const maxDim = Math.max(size.x, size.y, size.z) || 1;
+        const scale = sp.targetSpan / maxDim;
+        raw.position.sub(center);
+        raw.scale.setScalar(scale);
+        // Orient nose forward along -Z
+        if (size.x > size.z * 1.15) {
+          raw.rotation.y = Math.PI / 2;
+        }
+        root.add(raw);
+        planeModels[sp.id] = root;
+        if (save.equipped.fuselage === sp.id) {
+          rebuildPlaneMesh();
+        }
+      }, undefined, (err) => { console.warn(`Plane GLB ${sp.id} load failed:`, err); });
+    }
+  }
+
   updateTopBar();
   applyWeather();
   enterHangar();
   loadPhotoscannedAssets();
+  loadRealPlanesAndHDRI();
   animate();
 })();
 </script>
