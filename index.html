@@ -223,6 +223,7 @@
     <div class="pill cash" id="ui-cash">$500</div>
     <div class="pill rank" id="ui-rank">Rookie</div>
     <div class="pill rep" id="ui-rep">Rep: 50%</div>
+    <div class="pill" id="ui-scans" style="font-size:11px;color:var(--muted);">📷 Scans: 0/3</div>
   </div>
   <div class="pill-group">
     <button id="btn-weather" title="Cycle Weather">☀️ Sunshine</button>
@@ -1986,40 +1987,57 @@ import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
   }
 
   function loadPhotoscannedAssets() {
+    const badge = document.getElementById('ui-scans');
     if (location.protocol === 'file:') {
-      console.info('Opened via file:// — skipping local GLTF photoscan fetches (procedural fallbacks active). Serve via HTTP or GitHub Pages to load assets/*.gltf.');
+      if (badge) badge.textContent = '📷 Scans: local fallback';
+      console.info('Opened via file:// — skipping local GLTF photoscan fetches (procedural fallbacks active).');
       return;
     }
     const loader = new GLTFLoader();
+    let loaded = 0;
+    const markLoaded = () => {
+      loaded++;
+      if (badge) {
+        badge.textContent = `📷 Scans: ${loaded}/3`;
+        if (loaded === 3) badge.style.color = '#4ade80';
+      }
+    };
 
-    // Weathered fuel drums near Home Island Hangar & Cliffside Outpost
+    // Weathered fuel drums — right beside the hangar apron & runway
     loader.load('./assets/barrel_03/barrel_03_1k.gltf', (gltf) => {
       const base = gltf.scene;
       enableShadows(base);
       scanAssets.barrel = base;
       const spots = [
-        [20, 4.75, 16, 0.2], [21.6, 4.75, 16.5, 1.1], [20.8, 4.75, 18.0, 2.3],
-        [18.5, 4.75, 34, 0.8], [20.0, 4.75, 34.4, 1.9],
-        [356, 34.65, -492, 0.4], [357.5, 34.65, -491.5, 1.5]
+        // Hero hangar apron clusters (clearly visible on load!)
+        [-6.4, 4.95, 22.5, 0.3, 2.3], [-4.8, 4.95, 21.8, 1.4, 2.3], [-5.7, 4.95, 20.6, 2.5, 2.1],
+        [6.2, 4.95, 21.0, 0.9, 2.4], [7.6, 4.95, 21.8, 2.0, 2.2],
+        // Hangar side & runway
+        [19.5, 4.75, 16, 0.2, 2.5], [21.3, 4.75, 16.5, 1.1, 2.4],
+        // Cliffside Outpost
+        [352, 34.65, -490, 0.4, 2.5], [354, 34.65, -489, 1.5, 2.5]
       ];
-      for (const [x, y, z, ry] of spots) {
+      for (const [x, y, z, ry, s] of spots) {
         const b = base.clone();
         b.position.set(x, y, z);
         b.rotation.y = ry;
-        b.scale.setScalar(1.8);
+        b.scale.setScalar(s);
         scene.add(b);
       }
-    }, undefined, () => {});
+      markLoaded();
+    }, undefined, (err) => { console.warn('barrel_03 load failed:', err); });
 
-    // Wooden supply crates near Hangar + used for cargo drops
+    // Wooden supply crates — stacked on apron & used for cargo drops
     loader.load('./assets/wooden_crate_02/wooden_crate_02_1k.gltf', (gltf) => {
       const base = gltf.scene;
       enableShadows(base);
       scanAssets.crate = base;
       const spots = [
-        [17.5, 4.75, 22, 0.15, 2.2],
-        [17.5, 4.75, 25.5, -0.3, 2.0],
-        [22, 4.75, 10.5, 0.5, 2.4]
+        // Hero hangar apron stacks (visible immediately on load!)
+        [-7.5, 4.95, 18.0, 0.25, 3.8], [-4.8, 4.95, 17.5, -0.35, 3.4],
+        [6.6, 4.95, 17.2, 0.45, 4.0], [7.4, 6.75, 17.2, 0.12, 3.2],
+        // Near hangar doors
+        [18.5, 4.75, 24, 0.15, 3.6]
       ];
       for (const [x, y, z, ry, s] of spots) {
         const c = base.clone();
@@ -2028,18 +2046,21 @@ import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
         c.scale.setScalar(s);
         scene.add(c);
       }
-    }, undefined, () => {});
+      markLoaded();
+    }, undefined, (err) => { console.warn('wooden_crate_02 load failed:', err); });
 
-    // Photoscanned rock cliff faces flanking islands
+    // Monumental photoscanned rock cliff faces framing Home Island & Cliffside Outpost
     loader.load('./assets/rock_face_01/rock_face_01_1k.gltf', (gltf) => {
       const base = gltf.scene;
       enableShadows(base);
       scanAssets.rock = base;
       const spots = [
-        [-58, 4.2, -45, 0.6, 5.5],
-        [72, 4.2, -55, -1.2, 6.2],
-        [395, 24, -460, 2.1, 7.5],
-        [285, 24, -505, -0.5, 7.0]
+        [-34, 4.2, -32, 0.4, 9.5],
+        [36, 4.2, -46, -0.8, 10.5],
+        [-48, 4.2, -6, 0.9, 8.0],
+        [48, 4.2, -14, -1.4, 8.5],
+        [395, 20, -455, 2.0, 11.5],
+        [285, 20, -502, -0.6, 11.5]
       ];
       for (const [x, y, z, ry, s] of spots) {
         const r = base.clone();
@@ -2048,7 +2069,8 @@ import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
         r.scale.setScalar(s);
         scene.add(r);
       }
-    }, undefined, () => {});
+      markLoaded();
+    }, undefined, (err) => { console.warn('rock_face_01 load failed:', err); });
   }
 
   updateTopBar();
