@@ -2467,9 +2467,9 @@ import { RGBELoader } from 'three/addons/loaders/RGBELoader.js';
     // 2. Load real 3D GLB aircraft models (Scout eVTOL, Cargo B737, Passenger A350)
     const loader = new GLTFLoader();
     const specs = [
-      { id: 'scout', url: './assets/planes/scout.glb', targetSpan: 7.4 },
-      { id: 'cargo', url: './assets/planes/cargo.glb', targetSpan: 8.6 },
-      { id: 'passenger', url: './assets/planes/passenger.glb', targetSpan: 9.4 }
+      { id: 'scout', url: './assets/planes/scout.glb', targetSpan: 7.4, rotY: Math.PI / 2 },
+      { id: 'cargo', url: './assets/planes/cargo.glb', targetSpan: 8.6, rotY: Math.PI / 2 },
+      { id: 'passenger', url: './assets/planes/passenger.glb', targetSpan: 9.4, rotY: Math.PI / 2 }
     ];
     for (const sp of specs) {
       loader.load(sp.url, (gltf) => {
@@ -2484,10 +2484,7 @@ import { RGBELoader } from 'three/addons/loaders/RGBELoader.js';
         const scale = sp.targetSpan / maxDim;
         raw.position.sub(center);
         raw.scale.setScalar(scale);
-        // Orient nose forward along -Z
-        if (size.x > size.z * 1.15) {
-          raw.rotation.y = Math.PI / 2;
-        }
+        raw.rotation.y = sp.rotY;
         root.add(raw);
         planeModels[sp.id] = root;
         if (save.equipped.fuselage === sp.id) {
