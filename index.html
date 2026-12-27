@@ -1228,6 +1228,8 @@ import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
   const planeGroup = new THREE.Group();
   scene.add(planeGroup);
   let planePartsMeshes = [], propGroup = null, boostFlames = [], parachuteMesh = null;
+  let controlSurfaces = { leftAileron: null, rightAileron: null, elevators: [], rudder: null, wingTips: [] };
+  let contrails = [];
 
   function makeAirfoilGeo(chord, thickness, span) {
     const shape = new THREE.Shape();
@@ -1291,6 +1293,7 @@ import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
   function rebuildPlaneMesh() {
     while (planeGroup.children.length) planeGroup.remove(planeGroup.children[0]);
     planePartsMeshes = []; boostFlames = []; propGroup = null;
+    controlSurfaces = { leftAileron: null, rightAileron: null, elevators: [], rudder: null, wingTips: [] };
 
     const st = getEquippedStats();
     const fusePBR = createAircraftPBR(st.f.color);
@@ -1431,10 +1434,12 @@ import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
       fairing.position.set(side * rad * 0.78, wingY, -0.15);
       addPart(fairing, 'fairing');
 
-      // Flaps / aileron accent strip along trailing edge
-      const aileron = new THREE.Mesh(new THREE.BoxGeometry(halfSpan * 0.42, 0.06, 0.26), accentMat);
-      aileron.position.set(side * (halfSpan * 0.74 + rad * 0.62), wingY + 0.06, 0.78 + sweep * halfSpan * 0.5);
+      // Flaps / animated aileron along trailing edge
+      const aileron = new THREE.Mesh(new THREE.BoxGeometry(halfSpan * 0.44, 0.065, 0.28), accentMat);
+      aileron.position.set(side * (halfSpan * 0.72 + rad * 0.62), wingY + 0.06, 0.78 + sweep * halfSpan * 0.5);
       addPart(aileron, 'aileron');
+      if (side < 0) controlSurfaces.leftAileron = aileron;
+      else controlSurfaces.rightAileron = aileron;
 
       // Upturned winglet
       const winglet = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.65, tipChord * 0.68), accentMat);
@@ -1442,7 +1447,7 @@ import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
       winglet.rotation.z = -side * 0.24;
       addPart(winglet, 'winglet');
 
-      // Wingtip Navigation Lights (Red = Left/Port, Green = Right/Starboard)
+      // Wingtip Navigation Lights (Red = Left/Port, Green = Right/Starboard) + contrail emitter
       const navColor = side < 0 ? 0xff2a2a : 0x22ff55;
       const nav = new THREE.Mesh(
         new THREE.SphereGeometry(0.09, 10, 10),
@@ -1450,20 +1455,30 @@ import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
       );
       nav.position.set(side * (halfSpan + rad * 0.66), wingY + 0.06 + halfSpan * 0.04, -0.22 + sweep * halfSpan);
       addPart(nav, 'navLight');
+      controlSurfaces.wingTips.push(nav);
     }
 
-    // --- 4. Tail Stabilizers + Rudder + Tail Strobe ---
+    // --- 4. Tail Stabilizers + Animated Rudder & Elevators + Tail Strobe ---
     const tailZ = fuseLen * 0.42;
     if (st.t.id === 'std') {
       const vFin = new THREE.Mesh(makeWingGeo(1.45, 0.72, 0.16, 1.85, 0.28, 1), accentMat);
       vFin.rotation.z = Math.PI / 2;
       vFin.position.set(0, 1.05, tailZ - 0.1);
       addPart(vFin, 'tail');
+      const rudder = new THREE.Mesh(new THREE.BoxGeometry(0.08, 1.35, 0.34), wingMat);
+      rudder.position.set(0, 1.05, tailZ + 0.68);
+      addPart(rudder, 'rudder');
+      controlSurfaces.rudder = rudder;
+
       const hSpan = 1.65;
       for (const side of [-1, 1]) {
         const hFin = new THREE.Mesh(makeWingGeo(1.05, 0.55, 0.12, hSpan, 0.2, side), wingMat);
         hFin.position.set(side * hSpan / 2, 0.28, tailZ);
         addPart(hFin, 'tailH');
+        const elev = new THREE.Mesh(new THREE.BoxGeometry(hSpan * 0.78, 0.055, 0.24), accentMat);
+        elev.position.set(side * hSpan * 0.52, 0.28, tailZ + 0.52);
+        addPart(elev, 'elevator');
+        controlSurfaces.elevators.push(elev);
       }
       // White tail beacon strobe
       const strobe = new THREE.Mesh(new THREE.SphereGeometry(0.08, 8, 8), new THREE.MeshBasicMaterial({ color: 0xffffff }));
@@ -1647,9 +1662,12 @@ import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
     flight = {
       stats: st, pos: new THREE.Vector3(0, 6.3, 40), vel: new THREE.Vector3(0, 0, 0),
       quat: new THREE.Quaternion(), throttle: 0, fuel: st.fuelMax, hp: st.hpMax,
+      angVel: { pitch: 0, yaw: 0, roll: 0 },
       boosting: false, onGround: true, ejected: false, damagedRoll: 0,
-      hardLanding: false, ringsPassed: 0, landTimer: 0
+      hardLanding: false, ringsPassed: 0, landTimer: 0, trailTimer: 0
     };
+    contrails.forEach(c => scene.remove(c.mesh));
+    contrails = [];
     skyRings.forEach(r => {
       r.passed = false;
       r.mesh.material.color.setHex(0xfbbf24);
@@ -1658,8 +1676,33 @@ import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
     updateMissionBanner();
   }
 
+  // Hangar drag-to-orbit & zoom
+  let hangarYaw = 0.45, hangarPitch = 0.22, hangarDist = 11.2, hangarDragging = false, lastMouseX = 0, lastMouseY = 0;
+  renderer.domElement.addEventListener('pointerdown', e => {
+    if (mode !== 'hangar') return;
+    hangarDragging = true; lastMouseX = e.clientX; lastMouseY = e.clientY;
+  });
+  window.addEventListener('pointermove', e => {
+    if (!hangarDragging || mode !== 'hangar') return;
+    hangarYaw -= (e.clientX - lastMouseX) * 0.008;
+    hangarPitch = Math.max(-0.08, Math.min(0.85, hangarPitch + (e.clientY - lastMouseY) * 0.006));
+    lastMouseX = e.clientX; lastMouseY = e.clientY;
+  });
+  window.addEventListener('pointerup', () => { hangarDragging = false; });
+  renderer.domElement.addEventListener('wheel', e => {
+    if (mode !== 'hangar') return;
+    hangarDist = Math.max(6.5, Math.min(20, hangarDist + e.deltaY * 0.008));
+  }, { passive: true });
+
   const keys = {};
   window.addEventListener('keydown', e => {
+    // Prevent Chrome Save Page (Ctrl+S), page scroll (Space/Arrows) during play
+    if ((e.ctrlKey || e.metaKey) && e.code === 'KeyS') {
+      e.preventDefault();
+    }
+    if (['Space', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'].includes(e.code)) {
+      e.preventDefault();
+    }
     keys[e.code] = true;
     if (mode === 'flight') {
       if (e.code === 'KeyE' && save.settings.controls === 'arcade') triggerEject();
@@ -1668,6 +1711,7 @@ import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
     }
   });
   window.addEventListener('keyup', e => { keys[e.code] = false; });
+  window.addEventListener('blur', () => { for (const k in keys) keys[k] = false; });
 
   function triggerEject() {
     if (mode !== 'flight' || flight.ejected) return;
@@ -1822,12 +1866,25 @@ import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
       if (c.mesh.position.y < 0) { scene.remove(c.mesh); cargoCrates.splice(i, 1); }
     }
 
+    // Update Wingtip Contrails
+    for (let i = contrails.length - 1; i >= 0; i--) {
+      const p = contrails[i];
+      p.life -= dt;
+      p.mesh.scale.multiplyScalar(1 + dt * 1.4);
+      p.mesh.material.opacity = Math.max(0, (p.life / p.maxLife) * 0.45);
+      if (p.life <= 0) { scene.remove(p.mesh); contrails.splice(i, 1); }
+    }
+
     if (mode === 'hangar') {
-      hangarAngle += dt * 0.35;
+      if (!hangarDragging) hangarYaw += dt * 0.25;
       planeGroup.position.set(0, 7.6, 26);
-      planeGroup.rotation.set(0, hangarAngle, 0);
-      camera.position.set(0, 9.6, 36.2);
+      planeGroup.rotation.set(0, 0, 0);
+      const cx = Math.sin(hangarYaw) * Math.cos(hangarPitch) * hangarDist;
+      const cy = Math.sin(hangarPitch) * hangarDist;
+      const cz = Math.cos(hangarYaw) * Math.cos(hangarPitch) * hangarDist;
+      camera.position.set(cx, 7.6 + cy + 1.2, 26 + cz);
       camera.lookAt(0, 7.6, 26);
+      if (camera.fov !== 54) { camera.fov = 54; camera.updateProjectionMatrix(); }
       if (propGroup) propGroup.rotation.z += dt * 8;
       renderer.render(scene, camera);
       return;
@@ -1846,9 +1903,16 @@ import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 
     if (mode === 'flight') updateFlightPhysics(dt, t);
 
-    const camOffset = new THREE.Vector3(0, 5.2, 15.5).applyQuaternion(flight.quat);
-    camera.position.lerp(flight.pos.clone().add(camOffset), 0.12);
-    camera.lookAt(flight.pos.clone().add(new THREE.Vector3(0, 1.4, 0)));
+    // Dynamic Chase Camera (lags smoothly + widens FOV at high speed/boost)
+    const speedNorm = Math.min(1, flight.vel.length() / 75);
+    const targetFov = 58 + speedNorm * 12 + (flight.boosting ? 8 : 0);
+    camera.fov += (targetFov - camera.fov) * Math.min(1, dt * 5);
+    camera.updateProjectionMatrix();
+
+    const camOffset = new THREE.Vector3(0, 4.6, 14.5 + speedNorm * 2.5).applyQuaternion(flight.quat);
+    camera.position.lerp(flight.pos.clone().add(camOffset), Math.min(1, dt * 6.5));
+    const lookAhead = new THREE.Vector3(0, 1.2, -10).applyQuaternion(flight.quat);
+    camera.lookAt(flight.pos.clone().add(lookAhead));
     if (rainPoints.visible) rainPoints.position.set(flight.pos.x, flight.pos.y, flight.pos.z);
 
     renderer.render(scene, camera);
@@ -1858,12 +1922,13 @@ import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
     const st = flight.stats;
     const isArcade = save.settings.controls === 'arcade';
 
+    // Safe browser throttle keys (NO Ctrl key to prevent Ctrl+S Save Page!)
     if (isArcade) {
-      if (keys['ShiftLeft'] || keys['ShiftRight'] || keys['ArrowUp']) flight.throttle = Math.min(1, flight.throttle + dt * 0.7);
-      if (keys['ControlLeft'] || keys['ControlRight'] || keys['ArrowDown']) flight.throttle = Math.max(0, flight.throttle - dt * 0.8);
+      if (keys['ShiftLeft'] || keys['ShiftRight'] || keys['ArrowUp']) flight.throttle = Math.min(1, flight.throttle + dt * 0.72);
+      if (keys['KeyZ'] || keys['KeyC'] || keys['ArrowDown']) flight.throttle = Math.max(0, flight.throttle - dt * 0.85);
     } else {
-      if (keys['KeyR']) flight.throttle = Math.min(1, flight.throttle + dt * 0.65);
-      if (keys['KeyF']) flight.throttle = Math.max(0, flight.throttle - dt * 0.75);
+      if (keys['KeyR'] || keys['ArrowUp']) flight.throttle = Math.min(1, flight.throttle + dt * 0.65);
+      if (keys['KeyF'] || keys['ArrowDown']) flight.throttle = Math.max(0, flight.throttle - dt * 0.75);
     }
 
     flight.boosting = !!(keys['Space'] && st.hasBooster && flight.fuel > 0);
@@ -1880,34 +1945,86 @@ import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
       engineGain.gain.value = 0.04 + effThrottle * 0.07 + (flight.boosting ? 0.06 : 0);
     } else if (engineGain) engineGain.gain.value = 0;
 
+    // Steering inputs
     let pitchIn = 0, rollIn = 0, yawIn = 0;
     if (keys['KeyW']) pitchIn = -1;
     if (keys['KeyS']) pitchIn = 1;
     if (isArcade) {
-      if (keys['KeyA']) { yawIn = 1; rollIn = 0.75; }
-      if (keys['KeyD']) { yawIn = -1; rollIn = -0.75; }
+      if (keys['KeyA'] || keys['ArrowLeft']) { rollIn = 1; yawIn = 0.55; }
+      if (keys['KeyD'] || keys['ArrowRight']) { rollIn = -1; yawIn = -0.55; }
     } else {
-      if (keys['KeyA']) rollIn = 1;
-      if (keys['KeyD']) rollIn = -1;
+      if (keys['KeyA'] || keys['ArrowLeft']) rollIn = 1;
+      if (keys['KeyD'] || keys['ArrowRight']) rollIn = -1;
       if (keys['KeyQ']) yawIn = 1;
       if (keys['KeyE']) yawIn = -1;
     }
 
+    // Animate Control Surfaces (Ailerons, Elevators, Rudder)
+    const surfLerp = Math.min(1, dt * 12);
+    if (controlSurfaces.leftAileron) {
+      controlSurfaces.leftAileron.rotation.x += (-rollIn * 0.45 - controlSurfaces.leftAileron.rotation.x) * surfLerp;
+    }
+    if (controlSurfaces.rightAileron) {
+      controlSurfaces.rightAileron.rotation.x += (rollIn * 0.45 - controlSurfaces.rightAileron.rotation.x) * surfLerp;
+    }
+    controlSurfaces.elevators.forEach(el => {
+      el.rotation.x += (pitchIn * 0.48 - el.rotation.x) * surfLerp;
+    });
+    if (controlSurfaces.rudder) {
+      controlSurfaces.rudder.rotation.y += (yawIn * 0.42 - controlSurfaces.rudder.rotation.y) * surfLerp;
+    }
+
     const speed = flight.vel.length();
-    const controlAuth = Math.min(1, speed / 18);
+    const controlAuth = Math.min(1, speed / 15);
     const ag = st.agility;
 
+    // Smooth angular velocity inertia & damping (eliminates twitchy/robotic feel)
+    const targetPitch = pitchIn * 1.35 * ag * controlAuth;
+    const targetRoll = rollIn * 1.85 * ag * controlAuth + flight.damagedRoll;
+    const targetYaw = yawIn * 1.05 * ag * (flight.onGround ? 0.9 : controlAuth);
+
+    const smooth = Math.min(1, dt * 7.5);
+    flight.angVel.pitch += (targetPitch - flight.angVel.pitch) * smooth;
+    flight.angVel.roll += (targetRoll - flight.angVel.roll) * smooth;
+    flight.angVel.yaw += (targetYaw - flight.angVel.yaw) * smooth;
+
+    // Natural bank-to-turn heading coupling (banking curves your turn like a real plane)
+    const curEuler = new THREE.Euler().setFromQuaternion(flight.quat, 'YXZ');
+    const bankTurnYaw = (!flight.onGround && speed > 10) ? Math.sin(curEuler.z) * 0.85 * controlAuth : 0;
+
     const dq = new THREE.Quaternion().setFromEuler(new THREE.Euler(
-      pitchIn * 1.25 * ag * controlAuth * dt,
-      yawIn * 0.95 * ag * (flight.onGround ? 0.8 : controlAuth) * dt,
-      (rollIn * 1.6 * ag * controlAuth + flight.damagedRoll) * dt, 'YXZ'
+      flight.angVel.pitch * dt,
+      (flight.angVel.yaw + bankTurnYaw) * dt,
+      flight.angVel.roll * dt,
+      'YXZ'
     ));
     flight.quat.multiply(dq).normalize();
 
-    if (isArcade && rollIn === 0 && !flight.onGround) {
+    // Gentle auto-level wings & pitch stabilization in Arcade mode
+    if (isArcade && !flight.onGround) {
       const e = new THREE.Euler().setFromQuaternion(flight.quat, 'YXZ');
-      e.z *= (1 - dt * 2.5);
+      if (rollIn === 0) e.z *= Math.max(0, 1 - dt * 3.0);
+      if (pitchIn === 0) e.x *= Math.max(0, 1 - dt * 1.1);
+      // Clamp extreme pitch in Arcade so it stays fun & controllable
+      e.x = Math.max(-1.05, Math.min(1.05, e.x));
       flight.quat.setFromEuler(e);
+    }
+
+    // Wingtip contrail puffs at high speed or sharp turns
+    flight.trailTimer += dt;
+    if (!flight.onGround && (speed > 34 || flight.boosting) && flight.trailTimer > 0.045) {
+      flight.trailTimer = 0;
+      for (const tip of controlSurfaces.wingTips) {
+        const wp = new THREE.Vector3();
+        tip.getWorldPosition(wp);
+        const puff = new THREE.Mesh(
+          new THREE.SphereGeometry(0.18, 6, 6),
+          new THREE.MeshBasicMaterial({ color: 0xf8fafc, transparent: true, opacity: 0.42, depthWrite: false })
+        );
+        puff.position.copy(wp);
+        scene.add(puff);
+        contrails.push({ mesh: puff, life: 0.85, maxLife: 0.85 });
+      }
     }
 
     const forward = new THREE.Vector3(0, 0, -1).applyQuaternion(flight.quat);
@@ -2079,8 +2196,8 @@ import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
   function updateControlsHint() {
     const el = document.getElementById('controls-text');
     el.innerHTML = save.settings.controls === 'arcade'
-      ? `<b>Arcade Controls:</b><br><kbd>Shift</kbd>/<kbd>Ctrl</kbd> Throttle &nbsp; <kbd>W/S</kbd> Pitch &nbsp; <kbd>A/D</kbd> Turn<br><kbd>Space</kbd> Boost &nbsp; <kbd>E</kbd> Eject &nbsp; <kbd>G</kbd> Drop Cargo`
-      : `<b>Sim-Lite Controls:</b><br><kbd>R</kbd>/<kbd>F</kbd> Throttle &nbsp; <kbd>W/S</kbd> Pitch &nbsp; <kbd>A/D</kbd> Roll &nbsp; <kbd>Q/E</kbd> Yaw<br><kbd>Space</kbd> Boost &nbsp; <kbd>X</kbd> Eject &nbsp; <kbd>G</kbd> Drop Cargo`;
+      ? `<b>Arcade Controls:</b><br><kbd>Shift</kbd>/<kbd>Z</kbd> (or <kbd>↑/↓</kbd>) Throttle &nbsp; <kbd>W/S</kbd> Pitch &nbsp; <kbd>A/D</kbd> Bank/Turn<br><kbd>Space</kbd> Boost &nbsp; <kbd>E</kbd> Eject &nbsp; <kbd>G</kbd> Drop Cargo`
+      : `<b>Sim-Lite Controls:</b><br><kbd>R</kbd>/<kbd>F</kbd> (or <kbd>↑/↓</kbd>) Throttle &nbsp; <kbd>W/S</kbd> Pitch &nbsp; <kbd>A/D</kbd> Roll &nbsp; <kbd>Q/E</kbd> Yaw<br><kbd>Space</kbd> Boost &nbsp; <kbd>X</kbd> Eject &nbsp; <kbd>G</kbd> Drop Cargo`;
   }
 
   let toastTimer = null;
