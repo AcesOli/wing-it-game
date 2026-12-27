@@ -10,8 +10,14 @@ A 3D browser game built with **Three.js**, featuring procedural PBR textures, or
 - **Career Mode**: Contracts, cash, XP, Pilot Ranks (Rookie → Sky Legend), and Reputation saved in `localStorage`.
 - **Weather & Atmosphere**: Sunshine, Golden Sunset, and Tropical Storm with animated ocean waves, drifting soft clouds, and PMREM sky reflections.
 
+## Photoscanned Assets (CC0)
+This repo includes real CC0 photoscanned `.gltf` models with 1k PBR maps (`diff`, `nor_gl`, `arm`) from [Poly Haven](https://polyhaven.com/models):
+- `assets/barrel_03/` — weathered fuel drums near the hangar & Cliffside Outpost
+- `assets/wooden_crate_02/` — supply crates near the hangar & used for cargo drops (`G`)
+- `assets/rock_face_01/` — rock cliff faces flanking the islands
+
 ## How to Play
-1. **Locally**: Download `index.html` and double-click it to open in any modern browser (Chrome, Edge, Firefox, Safari). Requires internet access to load Three.js from `cdn.jsdelivr.net`.
-2. **GitHub Pages**: In this repo's **Settings → Pages**, set Source to **Deploy from a branch** → `main` / `/ (root)` to get a live playable URL.
+1. **GitHub Pages (Recommended for photoscanned assets)**: In this repo's **Settings → Pages**, set Source to **Deploy from a branch** → `main` / `/ (root)` to get a live playable URL.
+2. **Locally**: Double-click `index.html` to play immediately with procedural fallbacks (browsers block local `.gltf` fetches over `file://`), or serve the folder locally with `python3 -m http.server 8000` and open `http://localhost:8000` to see the photoscanned `.gltf` assets.
 
 See [game_design_plan.md](game_design_plan.md) for the full design plan.

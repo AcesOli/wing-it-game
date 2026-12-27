@@ -359,10 +359,20 @@
   </div>
 </div>
 
-<script src="https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.min.js"></script>
-<script>
+<script type="importmap">
+{
+  "imports": {
+    "three": "https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js",
+    "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/"
+  }
+}
+</script>
+<script type="module">
+import * as THREE from 'three';
+import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+
 (() => {
-  if (typeof THREE === 'undefined') {
+  if (!THREE || !THREE.Scene) {
     document.getElementById('fallback-banner').style.display = 'flex';
     return;
   }
@@ -1491,7 +1501,13 @@
   function dropCargo() {
     if (mode !== 'flight') return;
     if (!flight.stats.hasHook) { showToast('No Cargo Hook equipped!'); return; }
-    const crate = new THREE.Mesh(new THREE.BoxGeometry(2.4, 2.4, 2.4), new THREE.MeshStandardMaterial({ color: 0xd97706, roughness: 0.7 }));
+    let crate;
+    if (scanAssets.crate) {
+      crate = scanAssets.crate.clone();
+      crate.scale.setScalar(2.2);
+    } else {
+      crate = new THREE.Mesh(new THREE.BoxGeometry(2.4, 2.4, 2.4), new THREE.MeshStandardMaterial({ color: 0xd97706, roughness: 0.7 }));
+    }
     crate.position.copy(flight.pos).add(new THREE.Vector3(0, -2, 0));
     scene.add(crate);
     cargoCrates.push({ mesh: crate, vel: flight.vel.clone().multiplyScalar(0.5) });
@@ -1955,9 +1971,90 @@
     renderer.setSize(window.innerWidth, window.innerHeight);
   });
 
+  // =========================
+  // 13. PHOTOSCANNED ASSETS (CC0 Poly Haven GLTF)
+  // =========================
+  const scanAssets = { barrel: null, crate: null, rock: null };
+
+  function enableShadows(obj) {
+    obj.traverse(child => {
+      if (child.isMesh) {
+        child.castShadow = true;
+        child.receiveShadow = true;
+      }
+    });
+  }
+
+  function loadPhotoscannedAssets() {
+    if (location.protocol === 'file:') {
+      console.info('Opened via file:// — skipping local GLTF photoscan fetches (procedural fallbacks active). Serve via HTTP or GitHub Pages to load assets/*.gltf.');
+      return;
+    }
+    const loader = new GLTFLoader();
+
+    // Weathered fuel drums near Home Island Hangar & Cliffside Outpost
+    loader.load('./assets/barrel_03/barrel_03_1k.gltf', (gltf) => {
+      const base = gltf.scene;
+      enableShadows(base);
+      scanAssets.barrel = base;
+      const spots = [
+        [20, 4.75, 16, 0.2], [21.6, 4.75, 16.5, 1.1], [20.8, 4.75, 18.0, 2.3],
+        [18.5, 4.75, 34, 0.8], [20.0, 4.75, 34.4, 1.9],
+        [356, 34.65, -492, 0.4], [357.5, 34.65, -491.5, 1.5]
+      ];
+      for (const [x, y, z, ry] of spots) {
+        const b = base.clone();
+        b.position.set(x, y, z);
+        b.rotation.y = ry;
+        b.scale.setScalar(1.8);
+        scene.add(b);
+      }
+    }, undefined, () => {});
+
+    // Wooden supply crates near Hangar + used for cargo drops
+    loader.load('./assets/wooden_crate_02/wooden_crate_02_1k.gltf', (gltf) => {
+      const base = gltf.scene;
+      enableShadows(base);
+      scanAssets.crate = base;
+      const spots = [
+        [17.5, 4.75, 22, 0.15, 2.2],
+        [17.5, 4.75, 25.5, -0.3, 2.0],
+        [22, 4.75, 10.5, 0.5, 2.4]
+      ];
+      for (const [x, y, z, ry, s] of spots) {
+        const c = base.clone();
+        c.position.set(x, y, z);
+        c.rotation.y = ry;
+        c.scale.setScalar(s);
+        scene.add(c);
+      }
+    }, undefined, () => {});
+
+    // Photoscanned rock cliff faces flanking islands
+    loader.load('./assets/rock_face_01/rock_face_01_1k.gltf', (gltf) => {
+      const base = gltf.scene;
+      enableShadows(base);
+      scanAssets.rock = base;
+      const spots = [
+        [-58, 4.2, -45, 0.6, 5.5],
+        [72, 4.2, -55, -1.2, 6.2],
+        [395, 24, -460, 2.1, 7.5],
+        [285, 24, -505, -0.5, 7.0]
+      ];
+      for (const [x, y, z, ry, s] of spots) {
+        const r = base.clone();
+        r.position.set(x, y, z);
+        r.rotation.y = ry;
+        r.scale.setScalar(s);
+        scene.add(r);
+      }
+    }, undefined, () => {});
+  }
+
   updateTopBar();
   applyWeather();
   enterHangar();
+  loadPhotoscannedAssets();
   animate();
 })();
 </script>
