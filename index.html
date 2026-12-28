@@ -4,6 +4,7 @@
 <meta charset="UTF-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1.0" />
 <title>Wing It! — Modular 3D Plane Builder &amp; Flight Career</title>
+<link rel="icon" href="data:," />
 <style>
   :root {
     --bg: #0b1120;
@@ -408,38 +409,207 @@ import { TransformControls } from 'three/addons/controls/TransformControls.js';
     return t;
   }
 
+  const _pbrCache = new Map();
+
   function createAircraftPBR(baseHex, withWindows = false) {
-    const size = 256;
-    const a = makeCanvas(size, size), b = makeCanvas(size, size);
-    const actx = a.getContext('2d'), bctx = b.getContext('2d');
+    const key = `${baseHex}_${withWindows}`;
+    if (_pbrCache.has(key)) return _pbrCache.get(key);
+    const w = 512, h = 512;
+    const a = makeCanvas(w, h), b = makeCanvas(w, h), rC = makeCanvas(w, h);
+    const actx = a.getContext('2d'), bctx = b.getContext('2d'), rctx = rC.getContext('2d');
     const col = new THREE.Color(baseHex);
-    actx.fillStyle = `rgb(${Math.round(col.r*255)},${Math.round(col.g*255)},${Math.round(col.b*255)})`;
-    actx.fillRect(0, 0, size, size);
-    bctx.fillStyle = 'rgb(128,128,128)'; bctx.fillRect(0, 0, size, size);
-    for (let y = 0; y < size; y += 2) {
-      const n = (hash2D(y, 3.1) - 0.5) * 16;
-      actx.fillStyle = n > 0 ? `rgba(255,255,255,${n/255})` : `rgba(0,0,0,${-n/255})`;
-      actx.fillRect(0, y, size, 1);
+    const cr = Math.round(col.r * 255), cg = Math.round(col.g * 255), cb = Math.round(col.b * 255);
+    actx.fillStyle = `rgb(${cr},${cg},${cb})`; actx.fillRect(0, 0, w, h);
+    bctx.fillStyle = 'rgb(132,132,132)'; bctx.fillRect(0, 0, w, h);
+    rctx.fillStyle = 'rgb(80,80,80)'; rctx.fillRect(0, 0, w, h);
+
+    // Subtle brushed aluminum grain
+    for (let y = 0; y < h; y += 2) {
+      const n = (hash2D(y, 3.1) - 0.5) * 10;
+      actx.fillStyle = n > 0 ? `rgba(255,255,255,${n / 255})` : `rgba(0,0,0,${-n / 255})`;
+      actx.fillRect(0, y, w, 1);
     }
-    actx.strokeStyle = 'rgba(0,0,0,0.18)'; actx.lineWidth = 2;
-    bctx.strokeStyle = 'rgb(75,75,75)'; bctx.lineWidth = 2;
-    for (let p = 0; p < size; p += 64) {
-      actx.strokeRect(p + 1, 1, 62, size - 2); bctx.strokeRect(p + 1, 1, 62, size - 2);
-      for (let ry = 10; ry < size; ry += 18) {
-        for (const rx of [p + 6, p + 58]) {
-          actx.fillStyle = 'rgba(0,0,0,0.25)'; actx.beginPath(); actx.arc(rx, ry, 1.3, 0, Math.PI * 2); actx.fill();
-          bctx.fillStyle = 'rgb(200,200,200)'; bctx.beginPath(); bctx.arc(rx, ry, 1.5, 0, Math.PI * 2); bctx.fill();
+    // Panel seams & rivets
+    actx.strokeStyle = 'rgba(15,23,42,0.14)'; actx.lineWidth = 2;
+    bctx.strokeStyle = 'rgb(85,85,85)'; bctx.lineWidth = 2;
+    for (let p = 0; p < w; p += 128) {
+      actx.strokeRect(p + 1, 1, 126, h - 2); bctx.strokeRect(p + 1, 1, 126, h - 2);
+      for (let ry = 18; ry < h; ry += 28) {
+        for (const rx of [p + 8, p + 120]) {
+          actx.fillStyle = 'rgba(0,0,0,0.18)'; actx.beginPath(); actx.arc(rx, ry, 1.4, 0, Math.PI * 2); actx.fill();
+          bctx.fillStyle = 'rgb(195,195,195)'; bctx.beginPath(); bctx.arc(rx, ry, 1.6, 0, Math.PI * 2); bctx.fill();
         }
       }
     }
+
+    // Flush rounded-oval passenger cabin windows along BOTH sides (CylinderGeometry u=0.25 & u=0.75)
     if (withWindows) {
-      actx.fillStyle = '#0f2942';
-      for (let x = 22; x < size; x += 32) {
-        actx.fillRect(x, 108, 12, 18);
-        actx.fillRect(x, 132, 12, 18);
+      // CylinderGeometry UV: u wraps around X axis when rotated PI/2; v runs along fuselage length!
+      const sideUs = [0.25, 0.75];
+      for (const su of sideUs) {
+        const cx = su * w;
+        // Clean waterline cheatline stripe BELOW the cabin windows (no overlap!)
+        actx.fillStyle = '#0284c7';
+        actx.fillRect(cx + 34, 0, 14, h);
+        actx.fillStyle = '#0f2942';
+        actx.fillRect(cx + 50, 0, 5, h);
+        // Rounded oval windows cleanly above the livery stripe
+        for (let wy = 28; wy < h - 20; wy += 64) {
+          const ww = 28, wh = 20, wx = cx - 32;
+          // Outer bezel
+          actx.fillStyle = '#94a3b8';
+          actx.beginPath(); actx.roundRect(wx - 2.5, wy - 2.5, ww + 5, wh + 5, 9); actx.fill();
+          bctx.fillStyle = 'rgb(60,60,60)';
+          bctx.beginPath(); bctx.roundRect(wx - 2, wy - 2, ww + 4, wh + 4, 8); bctx.fill();
+          // Glossy tinted window glass with subtle sky reflection gradient
+          const grad = actx.createLinearGradient(wx, wy, wx + ww, wy + wh);
+          grad.addColorStop(0, '#071c30'); grad.addColorStop(0.5, '#0f395c'); grad.addColorStop(1, '#041221');
+          actx.fillStyle = grad;
+          actx.beginPath(); actx.roundRect(wx, wy, ww, wh, 7); actx.fill();
+          // Ultra-glossy glass roughness
+          rctx.fillStyle = 'rgb(14,14,14)';
+          rctx.beginPath(); rctx.roundRect(wx, wy, ww, wh, 7); rctx.fill();
+        }
       }
     }
-    return { map: finalizeTex(a, 1, 1, true), bumpMap: finalizeTex(b, 1, 1, false) };
+
+    const res = {
+      map: finalizeTex(a, 1, 1, true),
+      bumpMap: finalizeTex(b, 1, 1, false),
+      roughnessMap: finalizeTex(rC, 1, 1, false)
+    };
+    _pbrCache.set(key, res);
+    return res;
+  }
+
+  // High-res flush PBR texture wrapped EXACTLY onto makeLoftedBodyGeo() cockpit UVs
+  // UV convention: u=0 (nose tip) -> u=1 (fuselage join); v=0.5 (TOP CROWN), v=0.25 (+X right), v=0.75 (-X left), v=0/1 (belly)
+  function createCockpitPBR(style, baseHex) {
+    const key = `cockpit_${style}_${baseHex}`;
+    if (_pbrCache.has(key)) return _pbrCache.get(key);
+    const W = 1024, H = 512;
+    const a = makeCanvas(W, H), b = makeCanvas(W, H), rC = makeCanvas(W, H), mC = makeCanvas(W, H);
+    const actx = a.getContext('2d'), bctx = b.getContext('2d'), rctx = rC.getContext('2d'), mctx = mC.getContext('2d');
+
+    const col = new THREE.Color(baseHex);
+    const cr = Math.round(col.r * 255), cg = Math.round(col.g * 255), cb = Math.round(col.b * 255);
+    actx.fillStyle = `rgb(${cr},${cg},${cb})`; actx.fillRect(0, 0, W, H);
+    bctx.fillStyle = 'rgb(132,132,132)'; bctx.fillRect(0, 0, W, H);
+    rctx.fillStyle = 'rgb(72,72,72)'; rctx.fillRect(0, 0, W, H);
+    mctx.fillStyle = 'rgb(65,65,65)'; mctx.fillRect(0, 0, W, H);
+
+    // Subtle fuselage panel lines & rivets
+    actx.strokeStyle = 'rgba(15,23,42,0.14)'; actx.lineWidth = 2;
+    bctx.strokeStyle = 'rgb(95,95,95)'; bctx.lineWidth = 2;
+    for (const sx of [0.28, 0.56, 0.78]) {
+      actx.beginPath(); actx.moveTo(sx * W, 0); actx.lineTo(sx * W, H); actx.stroke();
+      bctx.beginPath(); bctx.moveTo(sx * W, 0); bctx.lineTo(sx * W, H); bctx.stroke();
+    }
+
+    // Crisp classic airliner livery stripe (curves gracefully below the cockpit windows on both sides)
+    const stripeColor = style === 'b737' || style === 'a320' ? '#0284c7' : style === 'md80' ? '#dc2626' : '#1e3a8a';
+    const bellyColor = '#cbd5e1';
+    // Paint light grey lower belly (v < 0.23 and v > 0.77)
+    actx.fillStyle = bellyColor;
+    actx.fillRect(W * 0.08, H * 0.77, W * 0.92, H * 0.23);
+    actx.fillRect(W * 0.08, 0, W * 0.92, H * 0.23);
+    // Clean twin-tone cheatline stripe
+    actx.fillStyle = stripeColor;
+    actx.fillRect(W * 0.04, H * 0.74, W * 0.96, H * 0.032);
+    actx.fillRect(W * 0.04, H * 0.228, W * 0.96, H * 0.032);
+
+    // Nose radome subtle seam & light composite tip
+    actx.fillStyle = '#d4dce6';
+    actx.fillRect(0, 0, W * 0.055, H);
+    actx.strokeStyle = 'rgba(15,23,42,0.32)'; actx.lineWidth = 2.5;
+    actx.beginPath(); actx.moveTo(W * 0.085, 0); actx.lineTo(W * 0.085, H); actx.stroke();
+
+    // Helper: draw one flush multi-pane glass polygon on both sides (symmetric around y = H/2 = top crown!)
+    function drawGlassPoly(pts, fillOverride = null, borderCol = '#e2e8f0', borderW = 5) {
+      for (const side of [1, -1]) {
+        const mapped = pts.map(([u, dv]) => [u * W, (0.5 + side * dv) * H]);
+        // Recessed bezel frame
+        bctx.fillStyle = 'rgb(42,42,42)';
+        bctx.beginPath(); mapped.forEach(([x, y], i) => i ? bctx.lineTo(x, y) : bctx.moveTo(x, y)); bctx.closePath(); bctx.fill();
+
+        // Outer crisp window frame
+        if (borderCol) {
+          actx.strokeStyle = borderCol; actx.lineWidth = borderW; actx.lineJoin = 'round';
+          actx.beginPath(); mapped.forEach(([x, y], i) => i ? actx.lineTo(x, y) : actx.moveTo(x, y)); actx.closePath(); actx.stroke();
+        }
+        // Dark reflective cockpit glass gradient
+        if (fillOverride) {
+          actx.fillStyle = fillOverride;
+        } else {
+          const xs = mapped.map(p => p[0]), ys = mapped.map(p => p[1]);
+          const g = actx.createLinearGradient(Math.min(...xs), Math.min(...ys), Math.max(...xs), Math.max(...ys));
+          g.addColorStop(0, '#071c30'); g.addColorStop(0.45, '#123e61'); g.addColorStop(0.75, '#0b2944'); g.addColorStop(1, '#041220');
+          actx.fillStyle = g;
+        }
+        actx.beginPath(); mapped.forEach(([x, y], i) => i ? actx.lineTo(x, y) : actx.moveTo(x, y)); actx.closePath(); actx.fill();
+
+        // Mirror-smooth glass roughness + reflective metalness
+        rctx.fillStyle = 'rgb(12,12,12)';
+        rctx.beginPath(); mapped.forEach(([x, y], i) => i ? rctx.lineTo(x, y) : rctx.moveTo(x, y)); rctx.closePath(); rctx.fill();
+        mctx.fillStyle = 'rgb(215,215,215)';
+        mctx.beginPath(); mapped.forEach(([x, y], i) => i ? mctx.lineTo(x, y) : mctx.moveTo(x, y)); mctx.closePath(); mctx.fill();
+      }
+    }
+
+    // Airbus A350 signature black "raccoon mask" surrounding the cockpit windows
+    if (style === 'a350') {
+      drawGlassPoly([[0.38, 0.00], [0.46, 0.09], [0.56, 0.14], [0.64, 0.135], [0.62, 0.06], [0.52, 0.00]], '#0f172a', null, 0);
+      drawGlassPoly([[0.405, 0.008], [0.485, 0.008], [0.505, 0.058], [0.435, 0.058]], null, '#0f172a', 3);
+      drawGlassPoly([[0.445, 0.065], [0.515, 0.065], [0.545, 0.115], [0.48, 0.105]], null, '#0f172a', 3);
+      drawGlassPoly([[0.525, 0.088], [0.59, 0.072], [0.618, 0.116], [0.555, 0.125]], null, '#0f172a', 3);
+    } else if (style === 'c172' || style === 'c208') {
+      // Wide stepped general-aviation windshield
+      drawGlassPoly([[0.32, 0.008], [0.52, 0.008], [0.56, 0.14], [0.36, 0.13]], null, '#e2e8f0', 4);
+      drawGlassPoly([[0.59, 0.10], [0.76, 0.10], [0.76, 0.18], [0.59, 0.175]], null, '#e2e8f0', 4);
+    } else {
+      // Classic Airbus A320 / Boeing 737 / 747 / 787 / MD-80 / DC-10 flush wraparound 3-pane windshield!
+      const uShift = style === 'b747' ? 0.04 : 0.0;
+      // Front windscreen pane
+      drawGlassPoly([[0.40+uShift, 0.009], [0.50+uShift, 0.009], [0.515+uShift, 0.062], [0.42+uShift, 0.060]]);
+      // Angled mid pane
+      drawGlassPoly([[0.432+uShift, 0.068], [0.522+uShift, 0.069], [0.552+uShift, 0.122], [0.472+uShift, 0.114]]);
+      // Swept rear side pane (matches the KLM 737 upward sweep!)
+      drawGlassPoly([[0.532+uShift, 0.086], [0.608+uShift, 0.068], [0.635+uShift, 0.118], [0.564+uShift, 0.130]]);
+      // Classic Boeing 737 / MD-80 eyebrow windows above front windscreen!
+      if (style === 'b737' || style === 'md80') {
+        drawGlassPoly([[0.525+uShift, 0.018], [0.575+uShift, 0.016], [0.58+uShift, 0.056], [0.532+uShift, 0.054]], null, '#e2e8f0', 3);
+      }
+      // Subtle windshield wiper blades
+      for (const side of [1, -1]) {
+        actx.strokeStyle = '#0f172a'; actx.lineWidth = 3;
+        actx.beginPath();
+        actx.moveTo((0.415+uShift)*W, (0.5 + side*0.02)*H);
+        actx.lineTo((0.455+uShift)*W, (0.5 + side*0.052)*H);
+        actx.stroke();
+      }
+    }
+
+    // Subtle cockpit crew door outline behind windows on both sides (just like KLM 737 reference!)
+    for (const side of [1, -1]) {
+      const dy = side > 0 ? H * 0.61 : H * 0.25;
+      actx.strokeStyle = 'rgba(255,255,255,0.75)'; actx.lineWidth = 3.5;
+      actx.beginPath(); actx.roundRect(W * 0.78, dy, W * 0.13, H * 0.14, 14); actx.stroke();
+      actx.strokeStyle = 'rgba(15,23,42,0.35)'; actx.lineWidth = 1.5;
+      actx.beginPath(); actx.roundRect(W * 0.782, dy + 2, W * 0.126, H * 0.136, 12); actx.stroke();
+      // Tiny door handle & porthole window
+      actx.fillStyle = '#0f172a';
+      actx.fillRect(W * 0.815, dy + H * 0.075, W * 0.032, 6);
+      actx.beginPath(); actx.arc(W * 0.845, dy + H * 0.04, 6, 0, Math.PI * 2); actx.fill();
+    }
+
+    const res = {
+      map: finalizeTex(a, 1, 1, true),
+      bumpMap: finalizeTex(b, 1, 1, false),
+      roughnessMap: finalizeTex(rC, 1, 1, false),
+      metalnessMap: finalizeTex(mC, 1, 1, false)
+    };
+    _pbrCache.set(key, res);
+    return res;
   }
 
   function createRunwayPBR() {
@@ -590,8 +760,8 @@ import { TransformControls } from 'three/addons/controls/TransformControls.js';
       { type: 'stab_vtail', name: 'V-Tail Pair', desc: 'Sport angled stabilizer', w: 1.4, stab: 0.9, color: 0xdc2626, height: 2.2 }
     ],
     engines: [
-      { type: 'eng_turbofan', name: 'High-Bypass Jet', desc: 'Under-wing modern turbofan', w: 2.5, thrust: 28, color: 0x334155 },
-      { type: 'eng_rearmount', name: 'Rear-Mount Jet', desc: 'MD-80/727 sleek jet pod', w: 2.2, thrust: 25, color: 0x475569 },
+      { type: 'eng_turbofan', name: 'High-Bypass Jet', desc: 'Under-wing modern turbofan', w: 2.5, thrust: 28, color: 0xe8edf3 },
+      { type: 'eng_rearmount', name: 'Rear-Mount Jet', desc: 'MD-80/727 sleek jet pod', w: 2.2, thrust: 25, color: 0xe8edf3 },
       { type: 'eng_turboprop', name: 'Turboprop', desc: '4-blade prop + nacelle', w: 2.0, thrust: 20, color: 0xe2e8f0 },
       { type: 'eng_singleprop', name: 'Nose Prop', desc: '3-blade spinner prop', w: 1.5, thrust: 16, color: 0xdc2626 },
       { type: 'eng_booster', name: 'Rocket Booster', desc: 'SPACE afterburner burst!', w: 1.5, thrust: 0, booster: true, color: 0xdc2626 }
@@ -1011,7 +1181,8 @@ import { TransformControls } from 'three/addons/controls/TransformControls.js';
     const pbr = createAircraftPBR(p.color || 0xe2e8f0, !!p.windows);
     const bodyMat = new THREE.MeshPhysicalMaterial({
       map: pbr.map, bumpMap: pbr.bumpMap, bumpScale: 0.08,
-      metalness: 0.45, roughness: 0.28, clearcoat: 0.78, clearcoatRoughness: 0.14,
+      roughnessMap: pbr.roughnessMap,
+      metalness: 0.45, roughness: 1.0, clearcoat: 0.78, clearcoatRoughness: 0.14,
       emissive: isSelected ? 0x1e3a8a : 0x000000, emissiveIntensity: isSelected ? 0.55 : 0
     });
     const glassMat = new THREE.MeshPhysicalMaterial({ color: 0x0b2540, metalness: 0.2, roughness: 0.05, clearcoat: 1.0, transparent: true, opacity: 0.88 });
@@ -1031,7 +1202,8 @@ import { TransformControls } from 'three/addons/controls/TransformControls.js';
     const len = p.len || 2.8;
 
     // Helper: Smooth lofted body from cross-section slices [{z, yTop, yBot, halfW}]
-    function makeLoftedBodyGeo(slices, radSegs = 28) {
+    // UV convention: u=0 (nose tip) -> u=1 (fuselage join); v=0/1 (belly -Y), v=0.25 (+X right), v=0.5 (TOP CROWN +Y), v=0.75 (-X left)
+    function makeLoftedBodyGeo(slices, radSegs = 36) {
       const positions = [];
       const uvs = [];
       const indices = [];
@@ -1043,7 +1215,7 @@ import { TransformControls } from 'three/addons/controls/TransformControls.js';
         const u = i / Math.max(1, slices.length - 1);
         for (let j = 0; j <= radSegs; j++) {
           const v = j / radSegs;
-          const a = v * Math.PI * 2;
+          const a = v * Math.PI * 2 - Math.PI / 2;
           positions.push(Math.cos(a) * xRad, yMid + Math.sin(a) * yRad, s.z);
           uvs.push(u, v);
         }
@@ -1066,16 +1238,16 @@ import { TransformControls } from 'three/addons/controls/TransformControls.js';
       return geo;
     }
 
-    // --- COCKPITS (Compound-curve lofted profiles matching KLM 737 reference!) ---
+    // --- COCKPITS (Compound-curve lofted profiles + 100% FLUSH UV-mapped PBR windshields!) ---
     if (p.category === 'cockpit') {
       const style = p.style;
       // Normalized profile stations t=0 (nose tip at -len/2) -> t=1 (fuselage join at +len/2)
       const stations = [
         [0.00, -0.05, -0.22, 0.06],
-        [0.05,  0.07, -0.36, 0.28],
-        [0.14,  0.22, -0.54, 0.48],
-        [0.26,  0.35, -0.72, 0.67],
-        [0.39,  0.46, -0.84, 0.81],
+        [0.05,  0.08, -0.37, 0.30],
+        [0.14,  0.22, -0.55, 0.50],
+        [0.26,  0.34, -0.73, 0.68],
+        [0.39,  0.44, -0.85, 0.82],
         [0.52,  0.66, -0.92, 0.91], // angled windshield step!
         [0.65,  0.84, -0.97, 0.97],
         [0.80,  0.95, -1.00, 1.00],
@@ -1084,76 +1256,58 @@ import { TransformControls } from 'three/addons/controls/TransformControls.js';
       const slices = stations.map(([t, yt, yb, hw]) => {
         let top = yt, bot = yb, w = hw;
         if (style === 'a320') {
-          if (t < 0.42) top += 0.04; // rounder Airbus forehead
+          if (t < 0.42) top += 0.04;
         } else if (style === 'a350') {
-          if (t < 0.45) { top -= 0.03; bot += 0.08; } // sleek pointed A350 nose
+          if (t < 0.45) { top -= 0.03; bot += 0.08; }
         } else if (style === 'md80') {
-          if (t < 0.5) { bot += 0.14; w *= 0.94; } // slender dart nose
+          if (t < 0.5) { bot += 0.14; w *= 0.94; }
         } else if (style === 'dc10') {
-          if (t < 0.48) bot -= 0.04; // deeper classic chin
+          if (t < 0.48) bot -= 0.04;
         } else if (style === 'b747') {
-          if (t > 0.45) top += (t - 0.45) * 0.65; // iconic 747 upper-deck hump curve!
+          // Smooth arched 747 upper-deck hump that joins the fuselage roof cleanly at t=1.0
+          if (t > 0.45) top += Math.sin(((t - 0.45) / 0.55) * Math.PI) * 0.24;
         } else if (style === 'c172' || style === 'c208') {
           if (t < 0.35) { top = 0.22 + t * 0.4; bot = -0.62 - t * 0.35; w = 0.68 + t * 0.32; }
         }
         return { z: (t - 0.5) * len, yTop: top * r, yBot: bot * r, halfW: w * r };
       });
 
-      const bodyGeo = makeLoftedBodyGeo(slices, 28);
-      add(new THREE.Mesh(bodyGeo, bodyMat));
+      const ckPBR = createCockpitPBR(style, p.color || 0xe8edf3);
+      const ckMat = new THREE.MeshPhysicalMaterial({
+        map: ckPBR.map,
+        bumpMap: ckPBR.bumpMap,
+        bumpScale: 0.055,
+        roughnessMap: ckPBR.roughnessMap,
+        metalnessMap: ckPBR.metalnessMap,
+        roughness: 1.0,
+        metalness: 0.92,
+        clearcoat: 0.85,
+        clearcoatRoughness: 0.1,
+        emissive: isSelected ? 0x1e3a8a : 0x000000,
+        emissiveIntensity: isSelected ? 0.45 : 0
+      });
 
-      // Crisp curved nose cap
-      const capGeo = new THREE.SphereGeometry(Math.max(0.06, r * 0.16), 14, 10);
-      const cap = add(new THREE.Mesh(capGeo, bodyMat));
-      cap.scale.set(1.0, 0.85, 1.15);
-      cap.position.set(0, -r * 0.13, -len * 0.49);
+      const bodyGeo = makeLoftedBodyGeo(slices, 36);
+      add(new THREE.Mesh(bodyGeo, ckMat));
 
-      // Livery blue/red nose stripe matching the classic airliner curve
-      const stripe = add(new THREE.Mesh(new THREE.BoxGeometry(r * 1.98, r * 0.1, len * 0.55), redMat));
-      stripe.position.set(0, -r * 0.18, len * 0.12);
+      // Smooth curved nose radome cap matching fuselage color (no dark dot artifact!)
+      const capGeo = new THREE.SphereGeometry(Math.max(0.055, r * 0.11), 16, 12);
+      const cap = add(new THREE.Mesh(capGeo, new THREE.MeshPhysicalMaterial({ color: p.color || 0xe2e8f0, roughness: 0.32, metalness: 0.35, clearcoat: 0.78 })));
+      cap.scale.set(1.0, 0.8, 0.85);
+      cap.position.set(0, -r * 0.13, -len * 0.475);
 
-      // Recessed Multi-Pane Wraparound Windshield (front + side + swept rear panes)
-      const frameMat = new THREE.MeshStandardMaterial({ color: 0xf8fafc, roughness: 0.35, metalness: 0.3 });
-      const winZ = style === 'b747' ? -len * 0.02 : -len * 0.04;
-      const winY = style === 'b747' ? r * 0.88 : (style === 'c172' || style === 'c208') ? r * 0.52 : r * 0.52;
+      // Smooth rear aerodynamic fairing blending the Boeing 747 upper-deck hump into the fuselage roof
+      if (style === 'b747') {
+        const humpBack = add(new THREE.Mesh(new THREE.SphereGeometry(r * 0.74, 22, 16), bodyMat));
+        humpBack.scale.set(0.84, 0.56, 3.0);
+        humpBack.position.set(0, r * 0.84, len * 0.48);
+      }
 
-      if (style === 'a350') {
-        // Signature black raccoon mask wraparound
-        const maskMat = new THREE.MeshStandardMaterial({ color: 0x0f172a, roughness: 0.22, metalness: 0.3 });
+      // Tiny recessed pitot probes on nose sides for crisp realism
+      if (style !== 'c172') {
         for (const sx of [-1, 1]) {
-          const m1 = add(new THREE.Mesh(new THREE.BoxGeometry(r * 0.52, r * 0.34, 0.08), maskMat));
-          m1.position.set(sx * r * 0.28, winY, winZ - 0.18);
-          m1.rotation.set(-0.62, sx * 0.28, sx * 0.12);
-          const m2 = add(new THREE.Mesh(new THREE.BoxGeometry(r * 0.56, r * 0.32, 0.08), maskMat));
-          m2.position.set(sx * r * 0.64, winY + 0.02, winZ + 0.22);
-          m2.rotation.set(-0.18, sx * 1.15, -sx * 0.18);
-        }
-      } else {
-        for (const sx of [-1, 1]) {
-          // Front windscreen pane
-          const pFront = add(new THREE.Mesh(new THREE.BoxGeometry(r * 0.4, r * 0.28, 0.07), glassMat));
-          pFront.position.set(sx * r * 0.24, winY, winZ - 0.2);
-          pFront.rotation.set(-0.6, sx * 0.24, sx * 0.08);
-          // Side angled pane
-          const pMid = add(new THREE.Mesh(new THREE.BoxGeometry(r * 0.38, r * 0.28, 0.07), glassMat));
-          pMid.position.set(sx * r * 0.56, winY + 0.01, winZ + 0.05);
-          pMid.rotation.set(-0.34, sx * 0.88, -sx * 0.1);
-          // Swept rear side pane (gives that exact KLM 737 upward curve!)
-          const pSide = add(new THREE.Mesh(new THREE.BoxGeometry(r * 0.34, r * 0.26, 0.07), glassMat));
-          pSide.position.set(sx * r * 0.72, winY + 0.07, winZ + 0.36);
-          pSide.rotation.set(-0.1, sx * 1.38, -sx * 0.24);
-          // Thin mullion strip
-          const mul = add(new THREE.Mesh(new THREE.BoxGeometry(0.04, r * 0.3, 0.09), frameMat));
-          mul.position.set(sx * r * 0.42, winY, winZ - 0.08);
-          mul.rotation.set(-0.48, sx * 0.55, 0);
-        }
-        // Classic Boeing 737 / MD-80 eyebrow windows!
-        if (style === 'b737' || style === 'md80') {
-          for (const sx of [-1, 1]) {
-            const eb = add(new THREE.Mesh(new THREE.BoxGeometry(r * 0.22, r * 0.1, 0.06), glassMat));
-            eb.position.set(sx * r * 0.22, winY + r * 0.24, winZ + 0.02);
-            eb.rotation.set(-0.92, sx * 0.3, 0);
-          }
+          const pitot = add(new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.025, 0.14), chromeMat));
+          pitot.position.set(sx * r * 0.62, -r * 0.24, -len * 0.18);
         }
       }
       // Nose chin scoop for Cessna 208
@@ -1193,8 +1347,8 @@ import { TransformControls } from 'three/addons/controls/TransformControls.js';
         const geo = new THREE.CylinderGeometry(r, r, len, 26); geo.rotateX(Math.PI/2);
         add(new THREE.Mesh(geo, bodyMat));
         for (const sx of [-1, 1]) {
-          const st = add(new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.14, len*0.98), redMat));
-          st.position.set(sx*r*0.98, -0.06, 0);
+          const st = add(new THREE.Mesh(new THREE.BoxGeometry(0.05, 0.1, len*0.99), redMat));
+          st.position.set(sx*r*0.97, -r*0.22, 0);
         }
       }
     }
@@ -1267,39 +1421,131 @@ import { TransformControls } from 'three/addons/controls/TransformControls.js';
       }
     }
 
-    // --- ENGINES ---
+    // --- ENGINES (Realistic barrel cowls, spinning 3D fan blades, chevron nozzles, chin-scoop turboprops!) ---
     else if (p.category === 'engines') {
       if (p.type === 'eng_turbofan' || p.type === 'eng_rearmount') {
-        const pod = add(new THREE.Mesh(new THREE.CylinderGeometry(0.48, 0.44, 2.2, 22), bodyMat));
-        pod.rotation.x = Math.PI / 2;
-        const lip = add(new THREE.Mesh(new THREE.TorusGeometry(0.46, 0.055, 8, 22), chromeMat));
-        lip.position.z = -1.1;
-        const fan = add(new THREE.Mesh(new THREE.CircleGeometry(0.4, 16), darkMat));
-        fan.position.z = -1.04; fan.rotation.y = Math.PI;
-        const noz = add(new THREE.Mesh(new THREE.CylinderGeometry(0.32, 0.42, 0.55, 18), darkMat));
-        noz.rotation.x = Math.PI / 2; noz.position.z = 1.25;
-        const pyl = add(new THREE.Mesh(new THREE.BoxGeometry(0.18, 0.58, 1.35), darkMat));
-        pyl.position.set(0, p.type==='eng_rearmount' ? 0 : 0.45, -0.15);
-        if (p.type === 'eng_rearmount') pyl.position.x = -sideSign * 0.52;
-      } else if (p.type === 'eng_turboprop' || p.type === 'eng_singleprop') {
-        const nac = add(new THREE.Mesh(new THREE.CylinderGeometry(0.34, 0.38, p.type==='eng_turboprop'?2.1:0.9, 16), bodyMat));
-        nac.rotation.x = Math.PI / 2;
-        const spin = add(new THREE.Mesh(new THREE.ConeGeometry(0.32, 0.72, 16), redMat));
-        spin.rotation.x = -Math.PI/2; spin.position.z = -(p.type==='eng_turboprop'?1.35:0.75);
-        const pg = new THREE.Group(); pg.position.z = -(p.type==='eng_turboprop'?1.2:0.65);
-        const blades = p.type==='eng_turboprop' ? 4 : 3;
-        for (let i = 0; i < blades; i++) {
-          const b = new THREE.Mesh(new THREE.BoxGeometry(0.18, 1.35, 0.05), darkMat); b.position.y = 0.68;
-          const t = new THREE.Mesh(new THREE.BoxGeometry(0.18, 0.18, 0.055), new THREE.MeshStandardMaterial({ color: 0xfacc15 })); t.position.y = 1.3;
-          const w = new THREE.Group(); w.rotation.z = (i/blades)*Math.PI*2; w.add(b, t); pg.add(w);
+        const isRear = p.type === 'eng_rearmount';
+        const radScale = isRear ? 0.84 : 1.0;
+
+        // 1. Sculpted barrel-curved aerodynamic fan cowl (thick intake lip -> mid swell -> rear taper)
+        const cowlPts = [
+          new THREE.Vector2(0.42 * radScale, -1.16), // inner intake tunnel wall
+          new THREE.Vector2(0.45 * radScale, -1.24), // rounded front lip inner
+          new THREE.Vector2(0.51 * radScale, -1.25), // lip apex
+          new THREE.Vector2(0.55 * radScale, -1.14), // front shoulder
+          new THREE.Vector2(0.58 * radScale, -0.55), // mid barrel swell
+          new THREE.Vector2(0.55 * radScale,  0.22), // aft fan cowl
+          new THREE.Vector2(0.46 * radScale,  0.88), // rear nozzle edge
+          new THREE.Vector2(0.42 * radScale,  0.88)  // inner lip edge
+        ];
+        const cowlGeo = new THREE.LatheGeometry(cowlPts, 32);
+        cowlGeo.rotateX(Math.PI / 2);
+        add(new THREE.Mesh(cowlGeo, bodyMat));
+
+        // 2. Polished titanium / chrome leading-edge anti-ice intake lip
+        const lip = add(new THREE.Mesh(new THREE.TorusGeometry(0.48 * radScale, 0.052 * radScale, 12, 32), chromeMat));
+        lip.position.z = -1.22;
+
+        // 3. Deep dark acoustic intake tunnel backing
+        const tunnel = add(new THREE.Mesh(
+          new THREE.CylinderGeometry(0.415 * radScale, 0.415 * radScale, 0.62, 24, 1, true),
+          new THREE.MeshStandardMaterial({ color: 0x0b0f17, roughness: 0.9, side: THREE.BackSide })
+        ));
+        tunnel.rotation.x = Math.PI / 2;
+        tunnel.position.z = -0.92;
+        const backPlate = add(new THREE.Mesh(new THREE.CircleGeometry(0.42 * radScale, 24), new THREE.MeshStandardMaterial({ color: 0x06080d, roughness: 0.95 })));
+        backPlate.position.z = -0.62;
+        backPlate.rotation.y = Math.PI;
+
+        // 4. REAL 3D SPINNING TITANIUM FAN BLADES + WHITE SPIRAL SPINNER CONE!
+        const fanGroup = new THREE.Group();
+        fanGroup.position.z = -0.88;
+        const bladeMat = new THREE.MeshStandardMaterial({ color: 0x334155, metalness: 0.88, roughness: 0.24 });
+        const fanCount = 20;
+        for (let i = 0; i < fanCount; i++) {
+          const b = new THREE.Mesh(new THREE.BoxGeometry(0.055 * radScale, 0.34 * radScale, 0.018), bladeMat);
+          b.position.y = 0.22 * radScale;
+          b.rotation.y = 0.58; // realistic aerodynamic blade pitch twist
+          const w = new THREE.Group();
+          w.rotation.z = (i / fanCount) * Math.PI * 2;
+          w.add(b);
+          fanGroup.add(w);
         }
-        pg.add(new THREE.Mesh(new THREE.CircleGeometry(1.4, 24), new THREE.MeshBasicMaterial({ color: 0xe2e8f0, transparent: true, opacity: 0.12, side: THREE.DoubleSide, depthWrite: false })));
+        // Dark spinner cone with crisp white center spiral dot
+        const spin = new THREE.Mesh(new THREE.ConeGeometry(0.145 * radScale, 0.36 * radScale, 16), darkMat);
+        spin.rotation.x = -Math.PI / 2;
+        spin.position.z = -0.14;
+        fanGroup.add(spin);
+        const swirl = new THREE.Mesh(new THREE.SphereGeometry(0.042 * radScale, 10, 8), new THREE.MeshBasicMaterial({ color: 0xf8fafc }));
+        swirl.position.set(0.035 * radScale, 0.02 * radScale, -0.24);
+        fanGroup.add(swirl);
+        g.add(fanGroup);
+        propGroups.push(fanGroup);
+
+        // 5. Rear metallic hot-section core exhaust & ribbed chevron mixer cone
+        const core = add(new THREE.Mesh(new THREE.CylinderGeometry(0.32 * radScale, 0.39 * radScale, 0.72, 24), darkMat));
+        core.rotation.x = Math.PI / 2; core.position.z = 0.96;
+        const plug = add(new THREE.Mesh(new THREE.ConeGeometry(0.24 * radScale, 0.78, 18), new THREE.MeshStandardMaterial({ color: 0x475569, metalness: 0.9, roughness: 0.28 })));
+        plug.rotation.x = Math.PI / 2; plug.position.z = 1.52;
+        // Thin accent thrust-reverser seam band
+        const revBand = add(new THREE.Mesh(new THREE.TorusGeometry(0.555 * radScale, 0.014, 8, 28), darkMat));
+        revBand.position.z = 0.16;
+
+        // 6. Swept aerodynamic airfoil pylon (fits cleanly UNDER the wing — no top clipping!)
+        const pyl = add(new THREE.Mesh(new THREE.BoxGeometry(0.16, isRear ? 0.18 : 0.46, 1.38), bodyMat));
+        if (isRear) {
+          pyl.position.set(-sideSign * 0.54, 0.02, -0.05);
+          pyl.scale.set(3.2, 1.0, 0.9);
+        } else {
+          pyl.position.set(0, 0.42 * radScale, -0.14);
+          pyl.rotation.x = 0.08;
+        }
+      } else if (p.type === 'eng_turboprop' || p.type === 'eng_singleprop') {
+        const isTP = p.type === 'eng_turboprop';
+        const nacPts = isTP
+          ? [new THREE.Vector2(0.16, -1.1), new THREE.Vector2(0.36, -0.8), new THREE.Vector2(0.42, 0.0), new THREE.Vector2(0.34, 0.85), new THREE.Vector2(0.18, 1.15)]
+          : [new THREE.Vector2(0.18, -0.5), new THREE.Vector2(0.36, -0.25), new THREE.Vector2(0.40, 0.42)];
+        const nacGeo = new THREE.LatheGeometry(nacPts, 24); nacGeo.rotateX(Math.PI / 2);
+        add(new THREE.Mesh(nacGeo, bodyMat));
+
+        if (isTP) {
+          // Chin air intake scoop
+          const scoop = add(new THREE.Mesh(new THREE.BoxGeometry(0.34, 0.2, 0.52), darkMat));
+          scoop.position.set(0, -0.34, -0.68);
+          // Side titanium exhaust stub pipe
+          const stub = add(new THREE.Mesh(new THREE.CylinderGeometry(0.065, 0.08, 0.45, 10), chromeMat));
+          stub.rotation.x = Math.PI / 2; stub.rotation.z = sideSign * 0.45;
+          stub.position.set(sideSign * 0.36, -0.06, -0.35);
+        }
+
+        const spin = add(new THREE.Mesh(new THREE.ConeGeometry(0.28, 0.72, 18), redMat));
+        spin.rotation.x = -Math.PI / 2; spin.position.z = isTP ? -1.36 : -0.78;
+        const pg = new THREE.Group(); pg.position.z = isTP ? -1.16 : -0.62;
+        const blades = isTP ? 6 : 3;
+        for (let i = 0; i < blades; i++) {
+          const b = new THREE.Mesh(new THREE.BoxGeometry(0.16, 1.38, 0.045), darkMat); b.position.y = 0.69;
+          const t = new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.18, 0.05), new THREE.MeshStandardMaterial({ color: 0xfacc15 })); t.position.y = 1.3;
+          const w = new THREE.Group(); w.rotation.z = (i / blades) * Math.PI * 2;
+          b.rotation.y = 0.28; t.rotation.y = 0.28;
+          w.add(b, t); pg.add(w);
+        }
+        pg.add(new THREE.Mesh(new THREE.CircleGeometry(1.42, 24), new THREE.MeshBasicMaterial({ color: 0xe2e8f0, transparent: true, opacity: 0.14, side: THREE.DoubleSide, depthWrite: false })));
         g.add(pg); propGroups.push(pg);
       } else if (p.type === 'eng_booster') {
-        const b = add(new THREE.Mesh(new THREE.CylinderGeometry(0.26, 0.3, 1.85, 16), redMat)); b.rotation.x = Math.PI/2;
-        const c = add(new THREE.Mesh(new THREE.ConeGeometry(0.26, 0.6, 16), chromeMat)); c.rotation.x = -Math.PI/2; c.position.z = -1.2;
-        const fl = new THREE.Mesh(new THREE.ConeGeometry(0.32, 2.8, 12), new THREE.MeshBasicMaterial({ color: 0xfbbf24 }));
-        fl.rotation.x = Math.PI/2; fl.position.z = 2.25; fl.visible = false;
+        const b = add(new THREE.Mesh(new THREE.CylinderGeometry(0.26, 0.3, 1.9, 18), redMat)); b.rotation.x = Math.PI / 2;
+        const c = add(new THREE.Mesh(new THREE.ConeGeometry(0.26, 0.65, 18), chromeMat)); c.rotation.x = -Math.PI / 2; c.position.z = -1.22;
+        const bell = add(new THREE.Mesh(new THREE.CylinderGeometry(0.18, 0.34, 0.42, 16), darkMat)); bell.rotation.x = Math.PI / 2; bell.position.z = 1.12;
+        for (const sz of [-0.55, 0.55]) {
+          const band = add(new THREE.Mesh(new THREE.TorusGeometry(0.295, 0.025, 8, 18), chromeMat));
+          band.position.z = sz;
+        }
+        const fl = new THREE.Group();
+        const outerFl = new THREE.Mesh(new THREE.ConeGeometry(0.32, 3.0, 12), new THREE.MeshBasicMaterial({ color: 0xf97316, transparent: true, opacity: 0.85 }));
+        outerFl.rotation.x = Math.PI / 2; outerFl.position.z = 2.75;
+        const innerFl = new THREE.Mesh(new THREE.ConeGeometry(0.18, 1.8, 10), new THREE.MeshBasicMaterial({ color: 0xbae6fd }));
+        innerFl.rotation.x = Math.PI / 2; innerFl.position.z = 2.15;
+        fl.add(outerFl, innerFl);
+        fl.visible = false;
         g.add(fl); boostFlames.push(fl);
       }
     }
