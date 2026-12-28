@@ -411,10 +411,11 @@ import { TransformControls } from 'three/addons/controls/TransformControls.js';
 
   const _pbrCache = new Map();
 
-  function createAircraftPBR(baseHex, withWindows = false) {
-    const key = `${baseHex}_${withWindows}`;
+  function createAircraftPBR(baseHex, withWindows = false, segLen = 2.8) {
+    const tiles = withWindows ? Math.max(1, Math.round(segLen / 0.6)) : 1;
+    const key = `${baseHex}_${withWindows}_${tiles}`;
     if (_pbrCache.has(key)) return _pbrCache.get(key);
-    const w = 512, h = 512;
+    const w = 512, h = withWindows ? 128 : 512;
     const a = makeCanvas(w, h), b = makeCanvas(w, h), rC = makeCanvas(w, h);
     const actx = a.getContext('2d'), bctx = b.getContext('2d'), rctx = rC.getContext('2d');
     const col = new THREE.Color(baseHex);
@@ -430,53 +431,43 @@ import { TransformControls } from 'three/addons/controls/TransformControls.js';
       actx.fillRect(0, y, w, 1);
     }
     // Panel seams & rivets
-    actx.strokeStyle = 'rgba(15,23,42,0.14)'; actx.lineWidth = 2;
-    bctx.strokeStyle = 'rgb(85,85,85)'; bctx.lineWidth = 2;
+    actx.strokeStyle = 'rgba(15,23,42,0.12)'; actx.lineWidth = 2;
+    bctx.strokeStyle = 'rgb(88,88,88)'; bctx.lineWidth = 2;
     for (let p = 0; p < w; p += 128) {
       actx.strokeRect(p + 1, 1, 126, h - 2); bctx.strokeRect(p + 1, 1, 126, h - 2);
-      for (let ry = 18; ry < h; ry += 28) {
-        for (const rx of [p + 8, p + 120]) {
-          actx.fillStyle = 'rgba(0,0,0,0.18)'; actx.beginPath(); actx.arc(rx, ry, 1.4, 0, Math.PI * 2); actx.fill();
-          bctx.fillStyle = 'rgb(195,195,195)'; bctx.beginPath(); bctx.arc(rx, ry, 1.6, 0, Math.PI * 2); bctx.fill();
-        }
-      }
     }
 
-    // Flush rounded-oval passenger cabin windows along BOTH sides (CylinderGeometry u=0.25 & u=0.75)
+    // TILED rounded-oval passenger cabin windows: EXACTLY 1 window per tile so stretching adds windows instead of distorting them!
     if (withWindows) {
-      // CylinderGeometry UV: u wraps around X axis when rotated PI/2; v runs along fuselage length!
       const sideUs = [0.25, 0.75];
       for (const su of sideUs) {
         const cx = su * w;
-        // Clean waterline cheatline stripe BELOW the cabin windows (no overlap!)
+        // Clean waterline cheatline stripe BELOW cabin windows
         actx.fillStyle = '#0284c7';
         actx.fillRect(cx + 34, 0, 14, h);
         actx.fillStyle = '#0f2942';
         actx.fillRect(cx + 50, 0, 5, h);
-        // Rounded oval windows cleanly above the livery stripe
-        for (let wy = 28; wy < h - 20; wy += 64) {
-          const ww = 28, wh = 20, wx = cx - 32;
-          // Outer bezel
-          actx.fillStyle = '#94a3b8';
-          actx.beginPath(); actx.roundRect(wx - 2.5, wy - 2.5, ww + 5, wh + 5, 9); actx.fill();
-          bctx.fillStyle = 'rgb(60,60,60)';
-          bctx.beginPath(); bctx.roundRect(wx - 2, wy - 2, ww + 4, wh + 4, 8); bctx.fill();
-          // Glossy tinted window glass with subtle sky reflection gradient
-          const grad = actx.createLinearGradient(wx, wy, wx + ww, wy + wh);
-          grad.addColorStop(0, '#071c30'); grad.addColorStop(0.5, '#0f395c'); grad.addColorStop(1, '#041221');
-          actx.fillStyle = grad;
-          actx.beginPath(); actx.roundRect(wx, wy, ww, wh, 7); actx.fill();
-          // Ultra-glossy glass roughness
-          rctx.fillStyle = 'rgb(14,14,14)';
-          rctx.beginPath(); rctx.roundRect(wx, wy, ww, wh, 7); rctx.fill();
-        }
+
+        // Single crisp vertical oval window centered inside this tile (never stretched!)
+        const ww = 30, wh = 44;
+        const wx = cx - 32, wy = (h - wh) / 2;
+        actx.fillStyle = '#94a3b8';
+        actx.beginPath(); actx.roundRect(wx - 3, wy - 3, ww + 6, wh + 6, 12); actx.fill();
+        bctx.fillStyle = 'rgb(58,58,58)';
+        bctx.beginPath(); bctx.roundRect(wx - 2, wy - 2, ww + 4, wh + 4, 11); bctx.fill();
+        const grad = actx.createLinearGradient(wx, wy, wx + ww, wy + wh);
+        grad.addColorStop(0, '#071c30'); grad.addColorStop(0.5, '#13446b'); grad.addColorStop(1, '#041221');
+        actx.fillStyle = grad;
+        actx.beginPath(); actx.roundRect(wx, wy, ww, wh, 10); actx.fill();
+        rctx.fillStyle = 'rgb(12,12,12)';
+        rctx.beginPath(); rctx.roundRect(wx, wy, ww, wh, 10); rctx.fill();
       }
     }
 
     const res = {
-      map: finalizeTex(a, 1, 1, true),
-      bumpMap: finalizeTex(b, 1, 1, false),
-      roughnessMap: finalizeTex(rC, 1, 1, false)
+      map: finalizeTex(a, 1, tiles, true),
+      bumpMap: finalizeTex(b, 1, tiles, false),
+      roughnessMap: finalizeTex(rC, 1, tiles, false)
     };
     _pbrCache.set(key, res);
     return res;
@@ -727,42 +718,43 @@ import { TransformControls } from 'three/addons/controls/TransformControls.js';
     { id: 'extras', label: 'Extras' }
   ];
 
+  // Cross-checked real-world scale: 1 game unit = 2.0 meters (r = diameter_m / 4.0, len = section_m / 2.0)
   const CATALOG = {
     cockpit: [
-      { type: 'cockpit_a320', name: 'Airbus A320', desc: 'Rounded nose, flat 6-pane', w: 4, color: 0xe8edf3, r: 0.92, len: 2.3, style: 'a320' },
-      { type: 'cockpit_a350', name: 'Airbus A350', desc: 'Sleek mask windshield', w: 5, color: 0xf1f5f9, r: 1.04, len: 2.6, style: 'a350' },
-      { type: 'cockpit_b737', name: 'Boeing 737', desc: 'Sharp nose, classic visor', w: 4, color: 0xe2e8f0, r: 0.92, len: 2.4, style: 'b737' },
-      { type: 'cockpit_b747', name: 'Boeing 747', desc: 'Iconic upper-deck hump!', w: 7, color: 0xf8fafc, r: 1.15, len: 3.0, style: 'b747' },
-      { type: 'cockpit_b787', name: 'Boeing 787', desc: 'Smooth Dreamliner nose', w: 5, color: 0xeff6ff, r: 1.02, len: 2.5, style: 'b787' },
-      { type: 'cockpit_md80', name: 'MD-80', desc: 'Slender McDonnell Douglas', w: 4, color: 0xe2e8f0, r: 0.82, len: 2.5, style: 'md80' },
-      { type: 'cockpit_dc10', name: 'DC-10', desc: 'Widebody high-chin nose', w: 6, color: 0xf1f5f9, r: 1.08, len: 2.6, style: 'dc10' },
-      { type: 'cockpit_c172', name: 'Cessna 172', desc: 'Classic high-wing prop', w: 2, color: 0xf8fafc, r: 0.62, len: 1.7, style: 'c172' },
-      { type: 'cockpit_c208', name: 'Cessna 208', desc: 'Bush turboprop nose', w: 3, color: 0xfef3c7, r: 0.72, len: 2.0, style: 'c208' }
+      { type: 'cockpit_a320', name: 'Airbus A320', desc: '3.95m dia · 6-pane flat brow', w: 4, color: 0xe8edf3, r: 0.99, len: 2.5, style: 'a320' },
+      { type: 'cockpit_a350', name: 'Airbus A350', desc: '5.96m dia · black mask 6-pane', w: 6, color: 0xf1f5f9, r: 1.49, len: 3.3, style: 'a350' },
+      { type: 'cockpit_b737', name: 'Boeing 737', desc: '3.76m dia · 6-pane + eyebrows', w: 4, color: 0xe2e8f0, r: 0.94, len: 2.4, style: 'b737' },
+      { type: 'cockpit_b747', name: 'Boeing 747', desc: '6.50m dia · upper-deck hump', w: 8, color: 0xf8fafc, r: 1.62, len: 4.0, style: 'b747' },
+      { type: 'cockpit_b787', name: 'Boeing 787', desc: '5.77m dia · Dreamliner 4-pane', w: 6, color: 0xeff6ff, r: 1.44, len: 3.1, style: 'b787' },
+      { type: 'cockpit_md80', name: 'MD-80', desc: '3.34m dia · dart nose + eyebrows', w: 3.5, color: 0xe2e8f0, r: 0.84, len: 2.5, style: 'md80' },
+      { type: 'cockpit_dc10', name: 'DC-10', desc: '6.02m dia · tall widebody', w: 7, color: 0xf1f5f9, r: 1.50, len: 3.3, style: 'dc10' },
+      { type: 'cockpit_c172', name: 'Cessna 172', desc: '1.25m dia · classic prop', w: 1.5, color: 0xf8fafc, r: 0.38, len: 1.1, style: 'c172' },
+      { type: 'cockpit_c208', name: 'Cessna 208', desc: '1.68m dia · bush turboprop', w: 2, color: 0xfef3c7, r: 0.46, len: 1.35, style: 'c208' }
     ],
     fuselage: [
-      { type: 'fuse_pax', name: 'Cabin Segment', desc: 'Airliner windows, resizable', w: 4, color: 0xe8edf3, r: 0.92, len: 2.8, windows: true },
-      { type: 'fuse_cargo', name: 'Cargo Segment', desc: 'Reinforced windowless hull', w: 5, color: 0xf59e0b, r: 0.95, len: 2.8, windows: false },
-      { type: 'fuse_wide', name: 'Widebody Hull', desc: 'Extra wide twin-aisle', w: 7, color: 0xf1f5f9, r: 1.15, len: 3.0, windows: true },
-      { type: 'tailcone_flat', name: 'Tail Cone (Flathead)', desc: 'Vertically pinched chisel + APU', w: 2, color: 0xe2e8f0, r: 0.92, len: 3.0, apu: true, shape: 'flathead' },
-      { type: 'tailcone_apu', name: 'Tail Cone (Conical)', desc: 'Classic round cone + APU', w: 2, color: 0xe2e8f0, r: 0.92, len: 2.8, apu: true, shape: 'conical' },
-      { type: 'tailcone_slim', name: 'Tail Cone (Slim)', desc: 'Sharp aerodynamic taper', w: 1.5, color: 0xf1f5f9, r: 0.72, len: 2.5, apu: false, shape: 'conical' }
+      { type: 'fuse_pax', name: 'Cabin Segment', desc: '3.95m narrowbody · tiled windows', w: 4, color: 0xe8edf3, r: 0.99, len: 3.0, windows: true },
+      { type: 'fuse_cargo', name: 'Cargo Segment', desc: '3.95m windowless cargo hull', w: 5, color: 0xf59e0b, r: 0.99, len: 3.0, windows: false },
+      { type: 'fuse_wide', name: 'Widebody Hull', desc: '6.0m widebody · tiled windows', w: 7, color: 0xf1f5f9, r: 1.50, len: 3.6, windows: true },
+      { type: 'tailcone_flat', name: 'Tail Cone (Flathead)', desc: 'Vertically pinched chisel + APU', w: 2, color: 0xe2e8f0, r: 0.99, len: 3.0, apu: true, shape: 'flathead' },
+      { type: 'tailcone_apu', name: 'Tail Cone (Conical)', desc: 'Classic round cone + APU', w: 2, color: 0xe2e8f0, r: 0.99, len: 2.8, apu: true, shape: 'conical' },
+      { type: 'tailcone_slim', name: 'Tail Cone (Slim)', desc: 'Sharp aerodynamic taper', w: 1.5, color: 0xf1f5f9, r: 0.84, len: 2.5, apu: false, shape: 'conical' }
     ],
     wings: [
-      { type: 'wing_airliner', name: 'Swept Airliner', desc: 'Auto belly fairing + winglets', w: 3, lift: 1.15, color: 0xe2e8f0, span: 5.8, root: 2.2, tip: 0.85, sweep: 0.32, dihedral: 0.06, winglet: true },
-      { type: 'wing_straight', name: 'Straight Commuter', desc: 'Easy lift + body fairing', w: 2.5, lift: 1.3, color: 0xf8fafc, span: 5.4, root: 1.6, tip: 1.1, sweep: 0.04, dihedral: 0.03, winglet: false },
+      { type: 'wing_airliner', name: 'Swept Airliner', desc: 'Auto belly fairing + winglets', w: 3, lift: 1.15, color: 0xe2e8f0, span: 6.2, root: 2.3, tip: 0.85, sweep: 0.34, dihedral: 0.06, winglet: true },
+      { type: 'wing_straight', name: 'Straight Commuter', desc: 'Easy lift + body fairing', w: 2.5, lift: 1.3, color: 0xf8fafc, span: 5.4, root: 1.5, tip: 1.05, sweep: 0.04, dihedral: 0.03, winglet: false },
       { type: 'wing_delta', name: 'Delta Stunt', desc: 'Fast swept wing + fairing', w: 3, lift: 1.0, color: 0xdc2626, span: 4.4, root: 3.4, tip: 0.6, sweep: 0.55, dihedral: 0.0, winglet: true },
-      { type: 'wing_heavy', name: 'Heavy Cargo', desc: 'Long high-lift wing + fairing', w: 4, lift: 1.5, color: 0xcbd5e1, span: 7.0, root: 2.5, tip: 1.2, sweep: 0.16, dihedral: 0.02, winglet: true }
+      { type: 'wing_heavy', name: 'Heavy Cargo', desc: 'Long high-lift wing + fairing', w: 4, lift: 1.5, color: 0xcbd5e1, span: 8.6, root: 3.1, tip: 1.1, sweep: 0.38, dihedral: 0.05, winglet: true }
     ],
     tail: [
-      { type: 'stab_vert', name: 'Vertical Fin', desc: 'With animated rudder', w: 1, stab: 0.6, color: 0x0284c7, height: 2.8, root: 2.1, tip: 0.9, sweep: 0.38 },
+      { type: 'stab_vert', name: 'Vertical Fin', desc: 'With animated rudder', w: 1, stab: 0.7, color: 0x0284c7, height: 2.9, root: 2.2, tip: 0.9, sweep: 0.38 },
       { type: 'stab_horiz', name: 'Horizontal Stab', desc: 'With animated elevator', w: 1, stab: 0.6, color: 0xe2e8f0, span: 2.6, root: 1.3, tip: 0.6, sweep: 0.28 },
-      { type: 'stab_ttail', name: 'T-Tail Assembly', desc: 'High MD-80 style T-tail', w: 1.8, stab: 1.0, color: 0xdc2626, height: 2.6, span: 2.5 },
+      { type: 'stab_ttail', name: 'T-Tail Assembly', desc: 'High MD-80 style T-tail', w: 1.8, stab: 1.1, color: 0xdc2626, height: 2.6, span: 2.5 },
       { type: 'stab_vtail', name: 'V-Tail Pair', desc: 'Sport angled stabilizer', w: 1.4, stab: 0.9, color: 0xdc2626, height: 2.2 }
     ],
     engines: [
       { type: 'eng_turbofan', name: 'High-Bypass Jet', desc: 'Under-wing modern turbofan', w: 2.5, thrust: 28, color: 0xe8edf3 },
       { type: 'eng_rearmount', name: 'Rear-Mount Jet', desc: 'MD-80/727 sleek jet pod', w: 2.2, thrust: 25, color: 0xe8edf3 },
-      { type: 'eng_turboprop', name: 'Turboprop', desc: '4-blade prop + nacelle', w: 2.0, thrust: 20, color: 0xe2e8f0 },
+      { type: 'eng_turboprop', name: 'Turboprop', desc: '6-blade prop + nacelle', w: 2.0, thrust: 20, color: 0xe2e8f0 },
       { type: 'eng_singleprop', name: 'Nose Prop', desc: '3-blade spinner prop', w: 1.5, thrust: 16, color: 0xdc2626 },
       { type: 'eng_booster', name: 'Rocket Booster', desc: 'SPACE afterburner burst!', w: 1.5, thrust: 0, booster: true, color: 0xdc2626 }
     ],
@@ -773,7 +765,7 @@ import { TransformControls } from 'three/addons/controls/TransformControls.js';
       { type: 'gear_pontoon', name: 'Water Pontoon', desc: 'Land on the ocean!', w: 2.0, water: true }
     ],
     extras: [
-      { type: 'extra_eject', name: 'Eject + Parachute', desc: 'E/X saves pilot & rep', w: 0.5, eject: true },
+      { type: 'extra_eject', name: 'Eject + Parachute', desc: 'B/X saves pilot & rep', w: 0.5, eject: true },
       { type: 'extra_hook', name: 'Cargo Hook', desc: 'G drops supply crate', w: 0.8, hook: true }
     ]
   };
@@ -786,52 +778,52 @@ import { TransformControls } from 'three/addons/controls/TransformControls.js';
     return null;
   }
 
-  // Starter Presets
+  // Starter Presets (end-to-end exact Z-math so every segment butts together seamlessly!)
   const PRESETS = {
     a320: [
-      { type: 'cockpit_a320', x: 0, y: 0, z: -4.2, mirror: false, len: 2.4, r: 0.92 },
-      { type: 'fuse_pax', x: 0, y: 0, z: -1.6, mirror: false, len: 2.9, r: 0.92 },
-      { type: 'fuse_pax', x: 0, y: 0, z: 1.3, mirror: false, len: 2.9, r: 0.92 },
-      { type: 'tailcone_flat', x: 0, y: 0, z: 4.1, mirror: false, len: 2.9, r: 0.92 },
-      { type: 'wing_airliner', x: 0.85, y: -0.18, z: -0.4, mirror: true, span: 6.2, root: 2.4, tip: 0.85, sweep: 0.34, dihedral: 0.06, winglet: true },
-      { type: 'eng_turbofan', x: 2.6, y: -0.95, z: -0.6, mirror: true },
-      { type: 'stab_vert', x: 0, y: 1.65, z: 4.6, mirror: false, height: 2.9, root: 2.2, tip: 0.9, sweep: 0.38 },
-      { type: 'stab_horiz', x: 0.45, y: 0.2, z: 4.8, mirror: true, span: 2.5, root: 1.3, tip: 0.55, sweep: 0.3 },
-      { type: 'gear_nose', x: 0, y: -1.25, z: -3.7, mirror: false },
-      { type: 'gear_main', x: 1.25, y: -1.25, z: 0.2, mirror: true }
+      { type: 'cockpit_a320', x: 0, y: 0, z: -4.25, mirror: false, len: 2.5, r: 0.99 },
+      { type: 'fuse_pax', x: 0, y: 0, z: -1.5, mirror: false, len: 3.0, r: 0.99 },
+      { type: 'fuse_pax', x: 0, y: 0, z: 1.5, mirror: false, len: 3.0, r: 0.99 },
+      { type: 'tailcone_flat', x: 0, y: 0, z: 4.5, mirror: false, len: 3.0, r: 0.99 },
+      { type: 'wing_airliner', x: 0.92, y: -0.22, z: -0.4, mirror: true, span: 6.4, root: 2.4, tip: 0.85, sweep: 0.34, dihedral: 0.06, winglet: true },
+      { type: 'eng_turbofan', x: 2.75, y: -1.0, z: -0.55, mirror: true },
+      { type: 'stab_vert', x: 0, y: 1.75, z: 4.9, mirror: false, height: 2.9, root: 2.2, tip: 0.9, sweep: 0.38 },
+      { type: 'stab_horiz', x: 0.45, y: 0.25, z: 5.1, mirror: true, span: 2.6, root: 1.3, tip: 0.55, sweep: 0.3 },
+      { type: 'gear_nose', x: 0, y: -1.32, z: -3.7, mirror: false },
+      { type: 'gear_main', x: 1.3, y: -1.32, z: 0.2, mirror: true }
     ],
     b747: [
-      { type: 'cockpit_b747', x: 0, y: 0, z: -5.2, mirror: false, len: 3.1, r: 1.15 },
-      { type: 'fuse_wide', x: 0, y: 0, z: -2.1, mirror: false, len: 3.2, r: 1.15 },
-      { type: 'fuse_wide', x: 0, y: 0, z: 1.1, mirror: false, len: 3.2, r: 1.15 },
-      { type: 'tailcone_flat', x: 0, y: 0, z: 4.3, mirror: false, len: 3.3, r: 1.15 },
-      { type: 'wing_heavy', x: 1.05, y: -0.25, z: -0.4, mirror: true, span: 7.4, root: 2.9, tip: 1.0, sweep: 0.38, dihedral: 0.05, winglet: true },
-      { type: 'eng_turbofan', x: 2.7, y: -1.05, z: -0.5, mirror: true },
-      { type: 'eng_turbofan', x: 4.9, y: -0.85, z: 0.5, mirror: true },
-      { type: 'stab_vert', x: 0, y: 2.0, z: 4.9, mirror: false, height: 3.4, root: 2.6, tip: 1.0, sweep: 0.42 },
-      { type: 'stab_horiz', x: 0.55, y: 0.25, z: 5.1, mirror: true, span: 3.0, root: 1.5, tip: 0.6, sweep: 0.34 },
-      { type: 'gear_nose', x: 0, y: -1.45, z: -4.4, mirror: false },
-      { type: 'gear_bogie', x: 1.55, y: -1.45, z: 0.2, mirror: true }
+      { type: 'cockpit_b747', x: 0, y: 0, z: -5.6, mirror: false, len: 4.0, r: 1.62 },
+      { type: 'fuse_wide', x: 0, y: 0, z: -1.8, mirror: false, len: 3.6, r: 1.62 },
+      { type: 'fuse_wide', x: 0, y: 0, z: 1.8, mirror: false, len: 3.6, r: 1.62 },
+      { type: 'tailcone_flat', x: 0, y: 0, z: 5.4, mirror: false, len: 3.6, r: 1.62 },
+      { type: 'wing_heavy', x: 1.48, y: -0.35, z: -0.4, mirror: true, span: 8.6, root: 3.2, tip: 1.05, sweep: 0.38, dihedral: 0.05, winglet: true },
+      { type: 'eng_turbofan', x: 3.4, y: -1.2, z: -0.4, mirror: true },
+      { type: 'eng_turbofan', x: 5.9, y: -0.95, z: 0.7, mirror: true },
+      { type: 'stab_vert', x: 0, y: 2.45, z: 6.0, mirror: false, height: 3.6, root: 2.8, tip: 1.1, sweep: 0.42 },
+      { type: 'stab_horiz', x: 0.65, y: 0.3, z: 6.2, mirror: true, span: 3.4, root: 1.7, tip: 0.7, sweep: 0.34 },
+      { type: 'gear_nose', x: 0, y: -1.92, z: -4.8, mirror: false },
+      { type: 'gear_bogie', x: 1.85, y: -1.92, z: 0.3, mirror: true }
     ],
     md80: [
-      { type: 'cockpit_md80', x: 0, y: 0, z: -4.4, mirror: false, len: 2.6, r: 0.82 },
-      { type: 'fuse_pax', x: 0, y: 0, z: -1.6, mirror: false, len: 3.0, r: 0.82 },
-      { type: 'fuse_pax', x: 0, y: 0, z: 1.4, mirror: false, len: 3.0, r: 0.82 },
-      { type: 'tailcone_slim', x: 0, y: 0, z: 4.1, mirror: false, len: 2.5, r: 0.82 },
-      { type: 'wing_airliner', x: 0.78, y: -0.22, z: 0.8, mirror: true, span: 5.4, root: 2.2, tip: 0.78, sweep: 0.34, dihedral: 0.04, winglet: false },
-      { type: 'eng_rearmount', x: 1.32, y: 0.22, z: 3.4, mirror: true },
-      { type: 'stab_ttail', x: 0, y: 1.5, z: 4.5, mirror: false, height: 2.6, span: 2.4 },
-      { type: 'gear_nose', x: 0, y: -1.15, z: -4.0, mirror: false },
-      { type: 'gear_main', x: 1.1, y: -1.15, z: 0.6, mirror: true }
+      { type: 'cockpit_md80', x: 0, y: 0, z: -4.25, mirror: false, len: 2.5, r: 0.84 },
+      { type: 'fuse_pax', x: 0, y: 0, z: -1.5, mirror: false, len: 3.0, r: 0.84 },
+      { type: 'fuse_pax', x: 0, y: 0, z: 1.5, mirror: false, len: 3.0, r: 0.84 },
+      { type: 'tailcone_slim', x: 0, y: 0, z: 4.25, mirror: false, len: 2.5, r: 0.84 },
+      { type: 'wing_airliner', x: 0.8, y: -0.22, z: 0.8, mirror: true, span: 5.6, root: 2.2, tip: 0.78, sweep: 0.34, dihedral: 0.04, winglet: false },
+      { type: 'eng_rearmount', x: 1.38, y: 0.22, z: 3.5, mirror: true },
+      { type: 'stab_ttail', x: 0, y: 1.5, z: 4.7, mirror: false, height: 2.6, span: 2.4 },
+      { type: 'gear_nose', x: 0, y: -1.16, z: -3.9, mirror: false },
+      { type: 'gear_main', x: 1.15, y: -1.16, z: 0.6, mirror: true }
     ],
     c172: [
-      { type: 'cockpit_c172', x: 0, y: 0, z: -1.6, mirror: false, len: 1.8, r: 0.62 },
-      { type: 'eng_singleprop', x: 0, y: -0.05, z: -2.6, mirror: false },
-      { type: 'fuse_pax', x: 0, y: 0, z: 0.3, mirror: false, len: 2.1, r: 0.62 },
-      { type: 'tailcone_slim', x: 0, y: 0, z: 2.5, mirror: false, len: 2.2, r: 0.62 },
-      { type: 'wing_straight', x: 0.55, y: 0.58, z: -0.2, mirror: true, span: 4.8, root: 1.4, tip: 1.1, sweep: 0.02, dihedral: 0.03, winglet: false },
-      { type: 'stab_vert', x: 0, y: 1.0, z: 2.9, mirror: false, height: 1.65, root: 1.2, tip: 0.55, sweep: 0.22 },
-      { type: 'stab_horiz', x: 0.32, y: 0.15, z: 3.0, mirror: true, span: 1.75, root: 0.8, tip: 0.48, sweep: 0.06 },
+      { type: 'cockpit_c172', x: 0, y: 0, z: -1.45, mirror: false, len: 1.1, r: 0.38 },
+      { type: 'eng_singleprop', x: 0, y: -0.02, z: -2.25, mirror: false },
+      { type: 'fuse_pax', x: 0, y: 0, z: 0.0, mirror: false, len: 1.8, r: 0.38 },
+      { type: 'tailcone_slim', x: 0, y: 0, z: 1.9, mirror: false, len: 2.0, r: 0.38 },
+      { type: 'wing_straight', x: 0.36, y: 0.38, z: -0.1, mirror: true, span: 4.2, root: 1.1, tip: 0.85, sweep: 0.02, dihedral: 0.03, winglet: false },
+      { type: 'stab_vert', x: 0, y: 0.75, z: 2.3, mirror: false, height: 1.25, root: 0.9, tip: 0.42, sweep: 0.22 },
+      { type: 'stab_horiz', x: 0.22, y: 0.1, z: 2.4, mirror: true, span: 1.35, root: 0.65, tip: 0.38, sweep: 0.06 },
       { type: 'gear_nose', x: 0, y: -0.95, z: -1.9, mirror: false },
       { type: 'gear_main', x: 0.95, y: -0.95, z: 0.1, mirror: true }
     ]
@@ -868,7 +860,7 @@ import { TransformControls } from 'three/addons/controls/TransformControls.js';
   let save = loadSave();
   function loadSave() {
     try {
-      const raw = localStorage.getItem('wing_it_mod_v2');
+      const raw = localStorage.getItem('wing_it_mod_v3');
       if (!raw) return structuredClone(DEFAULT_SAVE);
       const parsed = JSON.parse(raw);
       if (parsed.parts) {
@@ -878,7 +870,7 @@ import { TransformControls } from 'three/addons/controls/TransformControls.js';
     } catch { return structuredClone(DEFAULT_SAVE); }
   }
   function persistSave() {
-    try { localStorage.setItem('wing_it_mod_v2', JSON.stringify(save)); } catch {}
+    try { localStorage.setItem('wing_it_mod_v3', JSON.stringify(save)); } catch {}
   }
   function getRank() { let r = RANKS[0].name; for (const rk of RANKS) if (save.xp >= rk.xp) r = rk.name; return r; }
 
@@ -1133,7 +1125,7 @@ import { TransformControls } from 'three/addons/controls/TransformControls.js';
   // =========================
   const planeGroup = new THREE.Group(); scene.add(planeGroup);
   let planeMeshes = [], propGroups = [], boostFlames = [], parachuteMesh = null;
-  let animSurfaces = { ailerons: [], elevators: [], rudders: [], wingTips: [] };
+  let animSurfaces = { ailerons: [], elevators: [], rudders: [], noseGears: [], wingTips: [] };
   let contrails = [];
   let selectedUid = null;
 
@@ -1178,7 +1170,7 @@ import { TransformControls } from 'three/addons/controls/TransformControls.js';
   function buildSinglePartMesh(p, sideSign, isSelected) {
     const g = new THREE.Group();
     g.userData.uid = p.uid;
-    const pbr = createAircraftPBR(p.color || 0xe2e8f0, !!p.windows);
+    const pbr = createAircraftPBR(p.color || 0xe2e8f0, !!p.windows, p.len || 3.0);
     const bodyMat = new THREE.MeshPhysicalMaterial({
       map: pbr.map, bumpMap: pbr.bumpMap, bumpScale: 0.08,
       roughnessMap: pbr.roughnessMap,
@@ -1606,9 +1598,39 @@ import { TransformControls } from 'three/addons/controls/TransformControls.js';
     if (!activePrimaryMesh || !selectedUid) return;
     const p = save.parts.find(i => i.uid === selectedUid);
     if (!p) return;
-    p.x = p.mirror ? Math.abs(activePrimaryMesh.position.x) : activePrimaryMesh.position.x;
-    p.y = activePrimaryMesh.position.y;
-    p.z = activePrimaryMesh.position.z;
+
+    let nx = p.mirror ? Math.abs(activePrimaryMesh.position.x) : activePrimaryMesh.position.x;
+    let ny = activePrimaryMesh.position.y;
+    let nz = activePrimaryMesh.position.z;
+
+    // Magnetic end-to-end fuselage/cockpit snapping along Z (hold Shift to free-drag!)
+    if (!keys['ShiftLeft'] && !keys['ShiftRight'] && (p.category === 'fuselage' || p.category === 'cockpit')) {
+      const pLen = p.len || 3.0;
+      let bestDist = 0.85;
+      let snapZ = null, snapY = null;
+      for (const other of save.parts) {
+        if (other.uid === p.uid || (other.category !== 'fuselage' && other.category !== 'cockpit')) continue;
+        const oLen = other.len || 3.0;
+        const frontTarget = other.z - (oLen + pLen) * 0.5;
+        const backTarget = other.z + (oLen + pLen) * 0.5;
+        for (const cand of [frontTarget, backTarget]) {
+          const d = Math.abs(nz - cand);
+          if (d < bestDist) {
+            bestDist = d;
+            snapZ = cand;
+            snapY = other.y;
+          }
+        }
+      }
+      if (snapZ !== null) {
+        nx = 0;
+        ny = snapY;
+        nz = snapZ;
+        activePrimaryMesh.position.set(nx, ny, nz);
+      }
+    }
+
+    p.x = nx; p.y = ny; p.z = nz;
     p.rotX = activePrimaryMesh.rotation.x;
     p.rotY = activePrimaryMesh.rotation.y;
     p.rotZ = activePrimaryMesh.rotation.z;
@@ -1633,7 +1655,7 @@ import { TransformControls } from 'three/addons/controls/TransformControls.js';
     activeMirrorMesh = null;
     while (planeGroup.children.length) planeGroup.remove(planeGroup.children[0]);
     planeMeshes = []; propGroups = []; boostFlames = [];
-    animSurfaces = { ailerons: [], elevators: [], rudders: [], wingTips: [] };
+    animSurfaces = { ailerons: [], elevators: [], rudders: [], noseGears: [], wingTips: [] };
 
     for (const p of save.parts) {
       const isSel = (p.uid === selectedUid && mode === 'hangar');
@@ -1875,7 +1897,7 @@ import { TransformControls } from 'three/addons/controls/TransformControls.js';
   });
   renderer.domElement.addEventListener('wheel', e => {
     if (mode !== 'hangar') return;
-    hangarDist = Math.max(6.5, Math.min(24, hangarDist + e.deltaY * 0.01));
+    hangarDist = Math.max(5.5, Math.min(32, hangarDist + e.deltaY * 0.012));
   }, { passive: true });
 
   const keys = {};
@@ -1887,7 +1909,7 @@ import { TransformControls } from 'three/addons/controls/TransformControls.js';
       if (e.code === 'KeyG') setGizmoMode('translate');
       if (e.code === 'KeyR') setGizmoMode('rotate');
     } else if (mode === 'flight') {
-      if (e.code === 'KeyE' && save.settings.controls === 'arcade') triggerEject();
+      if (e.code === 'KeyB' && save.settings.controls === 'arcade') triggerEject();
       if (e.code === 'KeyX' && save.settings.controls === 'simlite') triggerEject();
       if (e.code === 'KeyG') dropCargo();
     }
@@ -2036,39 +2058,45 @@ import { TransformControls } from 'three/addons/controls/TransformControls.js';
     let pitchIn = 0, rollIn = 0, yawIn = 0;
     if (keys['KeyW']) pitchIn = -1;
     if (keys['KeyS']) pitchIn = 1;
-    if (isArcade) {
-      if (keys['KeyA'] || keys['ArrowLeft']) { rollIn = 1; yawIn = 0.55; }
-      if (keys['KeyD'] || keys['ArrowRight']) { rollIn = -1; yawIn = -0.55; }
-    } else {
-      if (keys['KeyA'] || keys['ArrowLeft']) rollIn = 1;
-      if (keys['KeyD'] || keys['ArrowRight']) rollIn = -1;
-      if (keys['KeyQ']) yawIn = 1; if (keys['KeyE']) yawIn = -1;
-    }
+    // Pure roll on A/D (or Left/Right) + dedicated Q/E rudder yaw in BOTH modes!
+    if (keys['KeyA'] || keys['ArrowLeft']) rollIn = 1;
+    if (keys['KeyD'] || keys['ArrowRight']) rollIn = -1;
+    if (keys['KeyQ']) yawIn = 1;
+    if (keys['KeyE']) yawIn = -1;
 
-    // Animate control surfaces
+    // Animate control surfaces (ailerons, elevators, rudder, and runway nosewheel steering!)
     const sl = Math.min(1, dt * 12);
     animSurfaces.ailerons.forEach(a => { a.mesh.rotation.x += (a.side * rollIn * 0.45 - a.mesh.rotation.x) * sl; });
     animSurfaces.elevators.forEach(el => { el.rotation.x += (pitchIn * 0.48 - el.rotation.x) * sl; });
-    animSurfaces.rudders.forEach(r => { r.rotation.y += (yawIn * 0.42 - r.rotation.y) * sl; });
+    animSurfaces.rudders.forEach(r => { r.rotation.y += (yawIn * 0.48 - r.rotation.y) * sl; });
+    animSurfaces.noseGears.forEach(ng => {
+      const targetSteer = flight.onGround ? yawIn * 0.38 : 0;
+      ng.rotation.y += (targetSteer - ng.rotation.y) * sl;
+    });
 
     const speed = flight.vel.length();
     const controlAuth = Math.min(1, speed / 14);
     const ag = 1.0 + Math.min(0.6, st.stab * 0.25);
 
     const smooth = Math.min(1, dt * 7.5);
-    flight.angVel.pitch += (pitchIn * 1.3 * ag * controlAuth - flight.angVel.pitch) * smooth;
-    flight.angVel.roll += (rollIn * 1.8 * ag * controlAuth + flight.damagedRoll - flight.angVel.roll) * smooth;
-    flight.angVel.yaw += (yawIn * 1.0 * ag * (flight.onGround ? 0.9 : controlAuth) - flight.angVel.yaw) * smooth;
+    flight.angVel.pitch += (pitchIn * 1.25 * ag * controlAuth - flight.angVel.pitch) * smooth;
+    flight.angVel.roll += (rollIn * 1.85 * ag * (flight.onGround ? 0.0 : controlAuth) + flight.damagedRoll - flight.angVel.roll) * smooth;
+    flight.angVel.yaw += (yawIn * 1.05 * ag * (flight.onGround ? 1.1 : controlAuth) - flight.angVel.yaw) * smooth;
 
+    // Pure axial roll around local forward axis (zero unintended pitch!) + subtle coordinated bank-turn yaw
     const curE = new THREE.Euler().setFromQuaternion(flight.quat, 'YXZ');
-    const bankYaw = (!flight.onGround && speed > 10) ? Math.sin(curE.z) * 0.85 * controlAuth : 0;
-    const dq = new THREE.Quaternion().setFromEuler(new THREE.Euler(flight.angVel.pitch*dt, (flight.angVel.yaw + bankYaw)*dt, flight.angVel.roll*dt, 'YXZ'));
-    flight.quat.multiply(dq).normalize();
+    const bankAngle = curE.z;
+    const bankTurnYaw = (!flight.onGround && speed > 12) ? Math.sin(bankAngle) * 0.42 * controlAuth : 0;
+
+    // Apply pitch & roll locally, yaw around world UP so banking stays on the same altitude spot!
+    const qYaw = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), (flight.angVel.yaw + bankTurnYaw) * dt);
+    const qPitchRoll = new THREE.Quaternion().setFromEuler(new THREE.Euler(flight.angVel.pitch * dt, 0, flight.angVel.roll * dt, 'YXZ'));
+    flight.quat.premultiply(qYaw).multiply(qPitchRoll).normalize();
 
     if (isArcade && !flight.onGround) {
       const e = new THREE.Euler().setFromQuaternion(flight.quat, 'YXZ');
-      if (rollIn === 0) e.z *= Math.max(0, 1 - dt * 3.0);
-      if (pitchIn === 0) e.x *= Math.max(0, 1 - dt * 1.6);
+      if (rollIn === 0) e.z *= Math.max(0, 1 - dt * 2.2);
+      if (pitchIn === 0) e.x *= Math.max(0, 1 - dt * 1.4);
       e.x = Math.max(-1.05, Math.min(1.05, e.x));
       flight.quat.setFromEuler(e);
     }
@@ -2077,16 +2105,22 @@ import { TransformControls } from 'three/addons/controls/TransformControls.js';
     const up = new THREE.Vector3(0, 1, 0).applyQuaternion(flight.quat);
     const gravity = 18.5;
 
-    // BALANCED LEVEL-FLIGHT LIFT: stops floating upward when flying straight!
+    // REALISTIC AERODYNAMIC LIFT: rolling stays steady on the same altitude with subtle turn drag!
     const thrustForce = (effThrottle * Math.max(22, st.thrust) * 1.8) + (flight.boosting ? 70 : 0);
     const accel = forward.clone().multiplyScalar((thrustForce / st.weight) * 7.8);
     const fwdSpeed = Math.max(0, flight.vel.dot(forward));
-    // Lift builds up smoothly to balance gravity (1.0x G) at cruise speed — only climbs if you pitch up!
     const takeoffFactor = Math.min(1, fwdSpeed / 18);
-    const levelLift = gravity * takeoffFactor * Math.min(1.0, st.lift * 0.52);
-    const climbTrim = Math.max(0, forward.y) * fwdSpeed * 0.32;
-    accel.addScaledVector(up, levelLift + climbTrim);
-    accel.y -= gravity;
+    const bankCos = Math.max(0.75, Math.abs(Math.cos(bankAngle)));
+    const verticalLift = gravity * takeoffFactor * Math.min(1.0, st.lift * 0.52) * bankCos;
+    accel.y += verticalLift - gravity;
+
+    // Only apply vertical climb force when the pilot deliberately pitches the nose up/down
+    if (Math.abs(forward.y) > 0.03 && !flight.onGround) {
+      accel.y += forward.y * fwdSpeed * 0.42;
+    }
+
+    // Subtle coordinated turn induced drag when banked steeply
+    const turnDrag = Math.abs(Math.sin(bankAngle)) * 0.004;
 
     const wind = save.settings.weather === 'storm' ? 5.5 : 1.0;
     if (!flight.onGround) {
@@ -2095,11 +2129,11 @@ import { TransformControls } from 'three/addons/controls/TransformControls.js';
     }
 
     flight.vel.addScaledVector(accel, dt);
-    flight.vel.multiplyScalar(Math.pow(flight.onGround ? 0.985 : 0.992, dt * 60));
-    // Align velocity tightly with nose direction so flying straight stays straight!
+    const dragBase = flight.onGround ? 0.985 : (0.992 - turnDrag);
+    flight.vel.multiplyScalar(Math.pow(dragBase, dt * 60));
     if (fwdSpeed > 8 && !flight.onGround) {
       const targetVel = forward.clone().multiplyScalar(flight.vel.length());
-      flight.vel.lerp(targetVel, dt * 4.2);
+      flight.vel.lerp(targetVel, dt * 4.5);
     }
     flight.pos.addScaledVector(flight.vel, dt);
 
@@ -2188,8 +2222,8 @@ import { TransformControls } from 'three/addons/controls/TransformControls.js';
   }
   function updateControlsHint() {
     document.getElementById('controls-text').innerHTML = save.settings.controls === 'arcade'
-      ? `<b>Arcade:</b> <kbd>Shift</kbd>/<kbd>Z</kbd> (or <kbd>↑/↓</kbd>) Throttle &nbsp; <kbd>W/S</kbd> Pitch &nbsp; <kbd>A/D</kbd> Turn<br><kbd>Space</kbd> Boost &nbsp; <kbd>E</kbd> Eject &nbsp; <kbd>G</kbd> Drop Cargo`
-      : `<b>Sim-Lite:</b> <kbd>R</kbd>/<kbd>F</kbd> Throttle &nbsp; <kbd>W/S</kbd> Pitch &nbsp; <kbd>A/D</kbd> Roll &nbsp; <kbd>Q/E</kbd> Yaw<br><kbd>Space</kbd> Boost &nbsp; <kbd>X</kbd> Eject &nbsp; <kbd>G</kbd> Drop Cargo`;
+      ? `<b>Arcade:</b> <kbd>Shift</kbd>/<kbd>Z</kbd> (<kbd>↑/↓</kbd>) Throttle &nbsp; <kbd>W/S</kbd> Pitch &nbsp; <kbd>A/D</kbd> Roll &nbsp; <kbd>Q/E</kbd> Rudder Yaw<br><kbd>Space</kbd> Boost &nbsp; <kbd>B</kbd> Eject &nbsp; <kbd>G</kbd> Drop Cargo`
+      : `<b>Sim-Lite:</b> <kbd>R</kbd>/<kbd>F</kbd> (<kbd>↑/↓</kbd>) Throttle &nbsp; <kbd>W/S</kbd> Pitch &nbsp; <kbd>A/D</kbd> Roll &nbsp; <kbd>Q/E</kbd> Rudder Yaw<br><kbd>Space</kbd> Boost &nbsp; <kbd>X</kbd> Eject &nbsp; <kbd>G</kbd> Drop Cargo`;
   }
   let toastTimer = null;
   function showToast(msg) { const t = document.getElementById('toast'); t.textContent = msg; t.classList.add('show'); clearTimeout(toastTimer); toastTimer = setTimeout(() => t.classList.remove('show'), 2500); }
