@@ -1658,6 +1658,27 @@ import { TransformControls } from 'three/addons/controls/TransformControls.js';
       transformControls.attach(activePrimaryMesh);
     }
 
+    // Dynamically measure exact distance from plane origin to bottom of lowest wheel/pontoon/part
+    const savedPos = planeGroup.position.clone();
+    const savedQuat = planeGroup.quaternion.clone();
+    planeGroup.position.set(0, 0, 0);
+    planeGroup.quaternion.identity();
+    planeGroup.updateMatrixWorld(true);
+    let minY = -0.5;
+    if (planeMeshes.length) {
+      const box = new THREE.Box3();
+      const tmp = new THREE.Box3();
+      for (const m of planeMeshes) {
+        tmp.setFromObject(m);
+        if (isFinite(tmp.min.y)) box.union(tmp);
+      }
+      if (isFinite(box.min.y)) minY = box.min.y;
+    }
+    groundClearance = Math.max(0.4, -minY);
+    planeGroup.position.copy(savedPos);
+    planeGroup.quaternion.copy(savedQuat);
+    planeGroup.updateMatrixWorld(true);
+
     updateStatsUI();
   }
 
@@ -1802,7 +1823,7 @@ import { TransformControls } from 'three/addons/controls/TransformControls.js';
   // =========================
   // 9. FLIGHT PHYSICS (FIXED LEVEL FLIGHT!)
   // =========================
-  let mode = 'hangar', activeMission = MISSIONS[0], flight = {}, debris = [], cargoCrates = [];
+  let mode = 'hangar', activeMission = MISSIONS[0], flight = {}, debris = [], cargoCrates = [], groundClearance = 1.6;
 
   function resetFlight() {
     debris.forEach(d => scene.remove(d.mesh)); debris = [];
@@ -1810,11 +1831,12 @@ import { TransformControls } from 'three/addons/controls/TransformControls.js';
     contrails.forEach(c => scene.remove(c.mesh)); contrails = [];
     rebuildPlane();
     const st = computeStats();
+    const startY = 4.95 + groundClearance;
     planeGroup.visible = true;
-    planeGroup.position.set(0, 6.7, 10);
+    planeGroup.position.set(0, startY, 10);
     planeGroup.rotation.set(0, 0, 0); planeGroup.quaternion.identity();
     flight = {
-      stats: st, pos: new THREE.Vector3(0, 6.7, 10), vel: new THREE.Vector3(0, 0, 0),
+      stats: st, pos: new THREE.Vector3(0, startY, 10), vel: new THREE.Vector3(0, 0, 0),
       quat: new THREE.Quaternion(), throttle: 0, fuel: 100, hp: 100,
       angVel: { pitch: 0, yaw: 0, roll: 0 }, boosting: false, onGround: true,
       ejected: false, damagedRoll: 0, ringsPassed: 0, landTimer: 0, trailTimer: 0
@@ -1960,13 +1982,14 @@ import { TransformControls } from 'three/addons/controls/TransformControls.js';
     }
 
     if (mode === 'hangar') {
-      planeGroup.position.set(0, 7.1, 43.5);
+      const hangarPlaneY = 5.05 + groundClearance;
+      planeGroup.position.set(0, hangarPlaneY, 43.5);
       planeGroup.rotation.set(0, 0, 0);
       const cx = Math.sin(hangarYaw)*Math.cos(hangarPitch)*hangarDist;
       const cy = Math.sin(hangarPitch)*hangarDist;
       const cz = Math.cos(hangarYaw)*Math.cos(hangarPitch)*hangarDist;
-      camera.position.set(cx, 7.6 + cy, 43.5 + cz);
-      camera.lookAt(0, 7.1, 43.5);
+      camera.position.set(cx, hangarPlaneY + 0.5 + cy, 43.5 + cz);
+      camera.lookAt(0, hangarPlaneY, 43.5);
       propGroups.forEach(pg => { pg.rotation.z += dt * 7; });
       renderer.render(scene, camera);
       return;
@@ -2098,7 +2121,7 @@ import { TransformControls } from 'three/addons/controls/TransformControls.js';
         if (z.y > surfaceY) { surfaceY = z.y; activeZone = z; }
       }
     }
-    const clearance = 1.65;
+    const clearance = groundClearance;
     if (flight.pos.y <= surfaceY + clearance) {
       const impact = -flight.vel.y;
       const isOcean = (!activeZone || activeZone.isWater);
