@@ -1233,36 +1233,59 @@ import { TransformControls } from 'three/addons/controls/TransformControls.js';
     // --- COCKPITS (Compound-curve lofted profiles + 100% FLUSH UV-mapped PBR windshields!) ---
     if (p.category === 'cockpit') {
       const style = p.style;
-      // Normalized profile stations t=0 (nose tip at -len/2) -> t=1 (fuselage join at +len/2)
-      const stations = [
-        [0.00, -0.05, -0.22, 0.06],
-        [0.05,  0.08, -0.37, 0.30],
-        [0.14,  0.22, -0.55, 0.50],
-        [0.26,  0.34, -0.73, 0.68],
-        [0.39,  0.44, -0.85, 0.82],
-        [0.52,  0.66, -0.92, 0.91], // angled windshield step!
-        [0.65,  0.84, -0.97, 0.97],
-        [0.80,  0.95, -1.00, 1.00],
-        [1.00,  1.00, -1.00, 1.00]
-      ];
-      const slices = stations.map(([t, yt, yb, hw]) => {
-        let top = yt, bot = yb, w = hw;
-        if (style === 'a320') {
-          if (t < 0.42) top += 0.04;
-        } else if (style === 'a350') {
-          if (t < 0.45) { top -= 0.03; bot += 0.08; }
-        } else if (style === 'md80') {
-          if (t < 0.5) { bot += 0.14; w *= 0.94; }
-        } else if (style === 'dc10') {
-          if (t < 0.48) bot -= 0.04;
-        } else if (style === 'b747') {
-          // Smooth arched 747 upper-deck hump that joins the fuselage roof cleanly at t=1.0
-          if (t > 0.45) top += Math.sin(((t - 0.45) / 0.55) * Math.PI) * 0.24;
-        } else if (style === 'c172' || style === 'c208') {
-          if (t < 0.35) { top = 0.22 + t * 0.4; bot = -0.62 - t * 0.35; w = 0.68 + t * 0.32; }
-        }
-        return { z: (t - 0.5) * len, yTop: top * r, yBot: bot * r, halfW: w * r };
-      });
+      // Distinct blueprint-accurate station-by-station forward fuselage profiles: [t, yTop, yBot, halfW]
+      // t = 0.0 (nose radome tip at -len/2) -> t = 1.0 (flush fuselage join at +len/2)
+      const BLUEPRINT_PROFILES = {
+        a320: [ // Blunt rounded Airbus nose, short smooth chin, straight brow step into flat 6-pane flight deck
+          [0.00, 0.00,-0.18, 0.06], [0.06, 0.16,-0.38, 0.34], [0.16, 0.30,-0.58, 0.56],
+          [0.29, 0.42,-0.75, 0.74], [0.42, 0.50,-0.87, 0.86], [0.55, 0.72,-0.94, 0.94],
+          [0.69, 0.88,-0.98, 0.98], [0.84, 0.97,-1.00, 1.00], [1.00, 1.00,-1.00, 1.00]
+        ],
+        a350: [ // Long sleek drooping Airbus A350 nose, continuous smooth swept ramp into black mask windshield
+          [0.00,-0.12,-0.28, 0.05], [0.06, 0.02,-0.44, 0.28], [0.16, 0.18,-0.62, 0.48],
+          [0.28, 0.34,-0.76, 0.66], [0.42, 0.52,-0.88, 0.82], [0.56, 0.72,-0.94, 0.92],
+          [0.70, 0.86,-0.98, 0.97], [0.85, 0.96,-1.00, 1.00], [1.00, 1.00,-1.00, 1.00]
+        ],
+        b737: [ // Classic pointed Boeing 737 (KLM ref): low sharp nose cone, crisp flat brow step, deep rounded chin
+          [0.00,-0.08,-0.24, 0.05], [0.05, 0.05,-0.38, 0.26], [0.14, 0.19,-0.55, 0.46],
+          [0.26, 0.32,-0.72, 0.65], [0.39, 0.44,-0.84, 0.80], [0.52, 0.66,-0.92, 0.90],
+          [0.66, 0.85,-0.97, 0.97], [0.82, 0.96,-1.00, 1.00], [1.00, 1.00,-1.00, 1.00]
+        ],
+        b747: [ // Widebody 747 nose flowing smoothly into the iconic arched upper-deck hump
+          [0.00,-0.06,-0.24, 0.07], [0.06, 0.10,-0.42, 0.32], [0.16, 0.26,-0.62, 0.54],
+          [0.28, 0.40,-0.78, 0.72], [0.42, 0.54,-0.89, 0.86], [0.55, 0.82,-0.95, 0.94],
+          [0.70, 1.12,-0.99, 0.98], [0.86, 1.16,-1.00, 1.00], [1.00, 1.00,-1.00, 1.00]
+        ],
+        b787: [ // Continuous silky Dreamliner ogive curve with virtually no forehead kink
+          [0.00,-0.06,-0.22, 0.06], [0.06, 0.12,-0.40, 0.30], [0.16, 0.30,-0.60, 0.52],
+          [0.29, 0.48,-0.76, 0.71], [0.44, 0.65,-0.88, 0.85], [0.59, 0.79,-0.95, 0.94],
+          [0.74, 0.91,-0.98, 0.98], [0.87, 0.97,-1.00, 1.00], [1.00, 1.00,-1.00, 1.00]
+        ],
+        md80: [ // Slender McDonnell Douglas dart nose, pinched cheeks, raised sharp cockpit brow
+          [0.00,-0.04,-0.16, 0.04], [0.07, 0.08,-0.30, 0.24], [0.18, 0.20,-0.48, 0.44],
+          [0.31, 0.34,-0.66, 0.62], [0.44, 0.46,-0.80, 0.78], [0.56, 0.70,-0.90, 0.89],
+          [0.70, 0.86,-0.96, 0.96], [0.85, 0.96,-0.99, 0.99], [1.00, 1.00,-1.00, 1.00]
+        ],
+        dc10: [ // Broad tall widebody DC-10 nose with deep chin and high broad flight deck
+          [0.00,-0.02,-0.22, 0.07], [0.06, 0.14,-0.44, 0.34], [0.17, 0.28,-0.65, 0.58],
+          [0.30, 0.40,-0.82, 0.76], [0.43, 0.50,-0.92, 0.88], [0.56, 0.74,-0.96, 0.95],
+          [0.70, 0.89,-0.99, 0.98], [0.85, 0.97,-1.00, 1.00], [1.00, 1.00,-1.00, 1.00]
+        ],
+        c172: [ // Short squared Cessna cowling stepping steeply up into flat cabin windshield
+          [0.00, 0.18,-0.52, 0.62], [0.14, 0.24,-0.62, 0.78], [0.28, 0.28,-0.74, 0.88],
+          [0.40, 0.32,-0.86, 0.94], [0.52, 0.76,-0.94, 0.98], [0.66, 0.94,-0.98, 1.00],
+          [0.82, 0.99,-1.00, 1.00], [1.00, 1.00,-1.00, 1.00]
+        ],
+        c208: [ // Long boxy Caravan turboprop nose with chin scoop stepping into tall flight deck
+          [0.00, 0.06,-0.42, 0.44], [0.12, 0.18,-0.58, 0.64], [0.26, 0.26,-0.72, 0.80],
+          [0.40, 0.34,-0.84, 0.90], [0.54, 0.72,-0.92, 0.96], [0.68, 0.92,-0.97, 0.99],
+          [0.84, 0.98,-1.00, 1.00], [1.00, 1.00,-1.00, 1.00]
+        ]
+      };
+      const stations = BLUEPRINT_PROFILES[style] || BLUEPRINT_PROFILES.b737;
+      const slices = stations.map(([t, yt, yb, hw]) => (
+        { z: (t - 0.5) * len, yTop: yt * r, yBot: yb * r, halfW: hw * r }
+      ));
 
       const ckPBR = createCockpitPBR(style, p.color || 0xe8edf3);
       const ckMat = new THREE.MeshPhysicalMaterial({
@@ -1649,14 +1672,30 @@ import { TransformControls } from 'three/addons/controls/TransformControls.js';
     if (gr) gr.className = m === 'rotate' ? 'primary' : '';
   }
 
+  let planeChunks = [];
+  let fxParticles = [];
+  let fireAnchors = []; // { localPos, burning, timer } in planeGroup space
+
+  function getJointStrength(cat) {
+    if (cat === 'cockpit') return 26;
+    if (cat === 'fuselage') return 22;
+    if (cat === 'wings') return 15;
+    if (cat === 'tail') return 13;
+    if (cat === 'engines') return 11;
+    if (cat === 'gear') return 9;
+    return 12;
+  }
+
   function rebuildPlane() {
     transformControls.detach();
     activePrimaryMesh = null;
     activeMirrorMesh = null;
     while (planeGroup.children.length) planeGroup.remove(planeGroup.children[0]);
     planeMeshes = []; propGroups = []; boostFlames = [];
+    planeChunks = []; fireAnchors = [];
     animSurfaces = { ailerons: [], elevators: [], rudders: [], noseGears: [], wingTips: [] };
 
+    const built = [];
     for (const p of save.parts) {
       const isSel = (p.uid === selectedUid && mode === 'hangar');
       const sides = p.mirror ? [-1, 1] : [1];
@@ -1665,12 +1704,57 @@ import { TransformControls } from 'three/addons/controls/TransformControls.js';
         mesh.position.set(p.mirror ? s * Math.abs(p.x) : p.x, p.y, p.z);
         mesh.rotation.set(p.rotX || 0, (p.rotY || 0) * (p.mirror ? s : 1), (p.rotZ || 0) * (p.mirror ? s : 1));
         planeGroup.add(mesh);
+        built.push({ p, side: s, mesh, isSel });
         if (isSel) {
           if (s === 1) activePrimaryMesh = mesh;
           else activeMirrorMesh = mesh;
         }
       }
     }
+
+    // Build chunk-and-joint graph (each piece linked to its nearest fuselage/wing/parent chunk)
+    const coreCandidates = built.filter(b => b.p.category === 'cockpit' || b.p.category === 'fuselage');
+    for (const b of built) {
+      let parent = null;
+      let bestDist = Infinity;
+      const pools = (b.p.category === 'engines')
+        ? [...built.filter(c => c.p.category === 'wings' && c.side === b.side), ...coreCandidates]
+        : coreCandidates;
+      for (const cand of pools) {
+        if (cand.mesh === b.mesh) continue;
+        const d = cand.mesh.position.distanceTo(b.mesh.position);
+        if (d < bestDist) { bestDist = d; parent = cand; }
+      }
+      const jointPos = parent
+        ? b.mesh.position.clone().lerp(parent.mesh.position, 0.35)
+        : b.mesh.position.clone();
+      planeChunks.push({
+        uid: b.p.uid,
+        side: b.side,
+        category: b.p.category,
+        name: b.p.name,
+        mesh: b.mesh,
+        parentUid: parent ? parent.p.uid : null,
+        jointLocal: jointPos,
+        maxForce: getJointStrength(b.p.category),
+        isFuelTank: (b.p.category === 'wings' || b.p.category === 'engines'),
+        thrustVal: b.p.thrust || 0,
+        liftVal: b.p.lift || 0,
+        broken: false
+      });
+
+      // Show glowing joint pins ONLY when this chunk is selected in the Hangar!
+      if (b.isSel && mode === 'hangar' && parent) {
+        const pinMat = new THREE.MeshBasicMaterial({ color: 0x38bdf8, transparent: true, opacity: 0.92 });
+        const pin = new THREE.Mesh(new THREE.SphereGeometry(0.18, 12, 10), pinMat);
+        pin.position.copy(jointPos);
+        planeGroup.add(pin);
+        const lineGeo = new THREE.BufferGeometry().setFromPoints([b.mesh.position.clone(), parent.mesh.position.clone()]);
+        const line = new THREE.Line(lineGeo, new THREE.LineBasicMaterial({ color: 0xfbbf24, transparent: true, opacity: 0.85 }));
+        planeGroup.add(line);
+      }
+    }
+
     parachuteMesh = new THREE.Mesh(new THREE.SphereGeometry(5, 16, 10, 0, Math.PI*2, 0, Math.PI/2), new THREE.MeshStandardMaterial({ color: 0xf43f5e, side: THREE.DoubleSide, roughness: 0.8 }));
     parachuteMesh.position.set(0, 5, 0); parachuteMesh.visible = false;
     planeGroup.add(parachuteMesh);
@@ -1851,6 +1935,8 @@ import { TransformControls } from 'three/addons/controls/TransformControls.js';
     debris.forEach(d => scene.remove(d.mesh)); debris = [];
     cargoCrates.forEach(c => scene.remove(c.mesh)); cargoCrates = [];
     contrails.forEach(c => scene.remove(c.mesh)); contrails = [];
+    fxParticles.forEach(p => { scene.remove(p.mesh); p.mesh.material.dispose(); }); fxParticles = [];
+    fireAnchors = [];
     rebuildPlane();
     const st = computeStats();
     const startY = 4.95 + groundClearance;
@@ -1934,17 +2020,104 @@ import { TransformControls } from 'three/addons/controls/TransformControls.js';
     playTone(300, 0.12, 'square', 0.12); showToast('📦 Cargo crate dropped!');
   }
 
+  const _smokeGeo = new THREE.IcosahedronGeometry(0.48, 1);
+  function spawnSmokeFire(worldPos, burning = false, scale = 1.0) {
+    if (fxParticles.length > 260) return;
+    // Billowing dark smoke plume
+    const sMat = new THREE.MeshBasicMaterial({
+      color: Math.random() > 0.3 ? 0x1e242c : 0x333c48,
+      transparent: true, opacity: 0.72, depthWrite: false
+    });
+    const sm = new THREE.Mesh(_smokeGeo, sMat);
+    sm.position.copy(worldPos).add(new THREE.Vector3((Math.random()-0.5)*0.6, Math.random()*0.3, (Math.random()-0.5)*0.6));
+    sm.scale.setScalar((0.7 + Math.random()*0.7) * scale);
+    scene.add(sm);
+    fxParticles.push({
+      mesh: sm, isFire: false,
+      vel: new THREE.Vector3((Math.random()-0.5)*2.2, 2.8 + Math.random()*3.4, (Math.random()-0.5)*2.2),
+      life: 2.2 + Math.random()*1.4, maxLife: 3.4
+    });
+
+    // Flickering orange/yellow trailing fire puff when a fuel tank or engine ruptures
+    if (burning) {
+      const fMat = new THREE.MeshBasicMaterial({
+        color: Math.random() > 0.45 ? 0xf97316 : 0xfacc15,
+        transparent: true, opacity: 0.9, depthWrite: false
+      });
+      const fl = new THREE.Mesh(_smokeGeo, fMat);
+      fl.position.copy(worldPos).add(new THREE.Vector3((Math.random()-0.5)*0.4, (Math.random()-0.5)*0.2, (Math.random()-0.5)*0.4));
+      fl.scale.setScalar((0.45 + Math.random()*0.4) * scale);
+      scene.add(fl);
+      fxParticles.push({
+        mesh: fl, isFire: true,
+        vel: new THREE.Vector3((Math.random()-0.5)*1.5, 2.0 + Math.random()*2.5, (Math.random()-0.5)*1.5),
+        life: 0.35 + Math.random()*0.25, maxLife: 0.55
+      });
+    }
+  }
+
+  function breakChunkJoint(chunk, goofy = false, impactSpeed = 14) {
+    if (chunk.broken) return;
+    chunk.broken = true;
+    const mult = goofy ? 1.65 : 0.85;
+
+    // Grab world position & detach chunk as its own tumbling physics body!
+    const wp = new THREE.Vector3();
+    const wq = new THREE.Quaternion();
+    chunk.mesh.getWorldPosition(wp);
+    chunk.mesh.getWorldQuaternion(wq);
+    planeGroup.remove(chunk.mesh);
+    chunk.mesh.position.copy(wp);
+    chunk.mesh.quaternion.copy(wq);
+    scene.add(chunk.mesh);
+
+    const spread = Math.min(26, 6 + impactSpeed * 0.75) * mult;
+    debris.push({
+      mesh: chunk.mesh,
+      burning: chunk.isFuelTank,
+      smokeTimer: 0,
+      vel: new THREE.Vector3(
+        flight.vel.x * 0.65 + (Math.random() - 0.5) * spread,
+        Math.max(2, Math.abs(flight.vel.y) * 0.28 + (3 + Math.random() * 8) * mult),
+        flight.vel.z * 0.65 + (Math.random() - 0.5) * spread
+      ),
+      rot: new THREE.Vector3(
+        (Math.random() - 0.5) * 6 * mult,
+        (Math.random() - 0.5) * 6 * mult,
+        (Math.random() - 0.5) * 6 * mult
+      ),
+      life: 9.0
+    });
+
+    // Attach persistent fire & smoke plume right at the snapped joint on the plane!
+    fireAnchors.push({ localPos: chunk.jointLocal.clone(), burning: chunk.isFuelTank, timer: 0 });
+    for (let k = 0; k < (chunk.isFuelTank ? 8 : 3); k++) spawnSmokeFire(wp, chunk.isFuelTank, chunk.isFuelTank ? 1.4 : 0.9);
+
+    // Real aerodynamic consequences of losing that chunk!
+    if (chunk.category === 'wings') {
+      flight.stats.lift = Math.max(0.25, flight.stats.lift - chunk.liftVal * 0.7);
+      flight.damagedRoll += -chunk.side * 0.55;
+      showToast(`⚠️ ${chunk.name} snapped off! Fuel leaking!`);
+    } else if (chunk.category === 'engines') {
+      flight.stats.thrust = Math.max(0, flight.stats.thrust - chunk.thrustVal);
+      showToast(`🔥 ${chunk.name} broke free!`);
+    } else if (chunk.category === 'gear') {
+      showToast(`💥 ${chunk.name} sheared off!`);
+    }
+  }
+
   function triggerCrash(reason) {
     if (mode === 'crashed') return;
     mode = 'crashed'; playCrashSound(); if (engineGain) engineGain.gain.value = 0;
-    const goofy = save.settings.crash === 'goofy', mult = goofy ? 1.8 : 0.7;
+    const goofy = save.settings.crash === 'goofy';
+    // Break ALL remaining intact chunks independently at their joints!
+    for (const ch of planeChunks) {
+      if (!ch.broken) breakChunkJoint(ch, goofy, 24);
+    }
+    const burstPos = flight.pos.clone();
+    for (let k = 0; k < 14; k++) spawnSmokeFire(burstPos, true, 1.9);
     planeGroup.visible = false;
-    planeMeshes.forEach(m => {
-      const wp = new THREE.Vector3(); m.getWorldPosition(wp);
-      const cl = m.clone(); cl.position.copy(wp); scene.add(cl);
-      debris.push({ mesh: cl, vel: new THREE.Vector3(flight.vel.x*0.4+(Math.random()-0.5)*28*mult, 6+Math.random()*18*mult, flight.vel.z*0.4+(Math.random()-0.5)*28*mult), rot: new THREE.Vector3((Math.random()-0.5)*8*mult,(Math.random()-0.5)*8*mult,(Math.random()-0.5)*8*mult), life: 5 });
-    });
-    setTimeout(() => showModal(goofy ? '💥 TOTAL WIPEOUT!' : '🔥 Structural Failure', reason), 1000);
+    setTimeout(() => showModal(goofy ? '💥 TOTAL WIPEOUT!' : '🔥 Structural Failure', reason), 1200);
   }
 
   function completeMission(extra = '') {
@@ -1987,12 +2160,46 @@ import { TransformControls } from 'three/addons/controls/TransformControls.js';
     carrierZone.x = carrier.position.x; carrierZone.z = carrier.position.z;
     skyRings.forEach(r => { r.mesh.rotation.y += dt * 1.2; });
 
+    // Update detached tumbling chunks with ground bounce, sand/runway scraping, and smoke/fire trails!
     for (let i = debris.length - 1; i >= 0; i--) {
       const d = debris[i]; d.vel.y -= 24*dt; d.mesh.position.addScaledVector(d.vel, dt);
       d.mesh.rotation.x += d.rot.x*dt; d.mesh.rotation.y += d.rot.y*dt; d.mesh.rotation.z += d.rot.z*dt;
-      if (d.mesh.position.y < 0.5) { d.mesh.position.y = 0.5; d.vel.y = Math.abs(d.vel.y)*0.5; d.vel.x*=0.8; d.vel.z*=0.8; }
+      const gY = (Math.abs(d.mesh.position.x) < 120 && Math.abs(d.mesh.position.z + 10) < 120) ? 5.05 : 0.4;
+      if (d.mesh.position.y < gY) {
+        d.mesh.position.y = gY;
+        d.vel.y = Math.abs(d.vel.y) * (save.settings.crash === 'goofy' ? 0.55 : 0.25);
+        d.vel.x *= 0.84; d.vel.z *= 0.84;
+        d.rot.multiplyScalar(0.86);
+      }
+      if (d.burning) {
+        d.smokeTimer += dt;
+        if (d.smokeTimer > 0.06) { d.smokeTimer = 0; spawnSmokeFire(d.mesh.position, Math.random() > 0.35, 1.15); }
+      }
       if ((d.life -= dt) <= 0) { scene.remove(d.mesh); debris.splice(i, 1); }
     }
+
+    // Update billowing smoke & fire on damaged joints attached to the flying/sliding plane
+    if (planeGroup.visible && fireAnchors.length) {
+      for (const fa of fireAnchors) {
+        fa.timer += dt;
+        if (fa.timer > 0.05) {
+          fa.timer = 0;
+          const wp = fa.localPos.clone().applyMatrix4(planeGroup.matrixWorld);
+          spawnSmokeFire(wp, fa.burning, 1.1);
+        }
+      }
+    }
+
+    // Update smoke/fire FX particles
+    for (let i = fxParticles.length - 1; i >= 0; i--) {
+      const p = fxParticles[i];
+      p.life -= dt;
+      p.mesh.position.addScaledVector(p.vel, dt);
+      p.mesh.scale.multiplyScalar(1 + dt * (p.isFire ? 0.8 : 1.35));
+      p.mesh.material.opacity = Math.max(0, (p.life / p.maxLife) * (p.isFire ? 0.9 : 0.65));
+      if (p.life <= 0) { scene.remove(p.mesh); p.mesh.material.dispose(); fxParticles.splice(i, 1); }
+    }
+
     for (let i = cargoCrates.length - 1; i >= 0; i--) {
       const c = cargoCrates[i]; c.vel.y -= 20*dt; c.mesh.position.addScaledVector(c.vel, dt);
       if (c.mesh.position.y < 0) { scene.remove(c.mesh); cargoCrates.splice(i, 1); }
@@ -2160,7 +2367,24 @@ import { TransformControls } from 'three/addons/controls/TransformControls.js';
       const impact = -flight.vel.y;
       const isOcean = (!activeZone || activeZone.isWater);
       if (isOcean && !st.hasPontoons) { triggerCrash('Splashdown without Water Pontoons!'); return; }
-      if (impact > 16) { triggerCrash(`Hard impact (${Math.round(impact)} m/s)!`); return; }
+      if (impact > 22) { triggerCrash(`Severe impact (${Math.round(impact)} m/s)!`); return; }
+      if (impact > 9.5) {
+        playCrashSound();
+        const goofy = save.settings.crash === 'goofy';
+        let snapped = 0;
+        for (const ch of planeChunks) {
+          if (!ch.broken && impact >= ch.maxForce) {
+            breakChunkJoint(ch, goofy, impact);
+            snapped++;
+            if (snapped >= 2 && impact < 18) break;
+          }
+        }
+        flight.hp = Math.max(0, flight.hp - Math.round(impact * 2.2));
+        if (flight.hp <= 0 || planeChunks.filter(c => c.category === 'cockpit' && c.broken).length > 0) {
+          triggerCrash(`Airframe broke apart (${Math.round(impact)} m/s)!`);
+          return;
+        }
+      }
       flight.pos.y = surfaceY + clearance;
       if (flight.vel.y < 0) flight.vel.y = 0;
       flight.onGround = true;
