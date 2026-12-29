@@ -290,13 +290,24 @@
       <div class="stat-head"><span>Total Weight</span><span id="stat-weight">20</span></div>
       <div class="bar-bg"><div class="bar-fill" id="bar-weight" style="width:30%;background:#f59e0b;"></div></div>
     </div>
+    <div class="stat-row">
+      <div class="stat-head"><span>Aerodynamic Drag</span><span id="stat-drag">1.0</span></div>
+      <div class="bar-bg"><div class="bar-fill" id="bar-drag" style="width:30%;background:#ef4444;"></div></div>
+    </div>
+    <div class="stat-row">
+      <div class="stat-head"><span>CoG Balance</span><span id="stat-cog" style="color:#4ade80;">Balanced</span></div>
+    </div>
+    <label class="check-row" style="margin-top:2px;">
+      <span>Show Physics Overlay (CoG/CoL)</span>
+      <input type="checkbox" id="chk-physics-overlay" />
+    </label>
 
     <h2 style="margin-top:6px;">📋 Contracts</h2>
     <div id="missions-container" style="display:flex;flex-direction:column;gap:6px;"></div>
   </div>
 </div>
 
-<div id="hangar-hint">🖱️ Drag to orbit inside Hangar &nbsp;•&nbsp; Scroll to zoom &nbsp;•&nbsp; Click a part on the plane to select it</div>
+<div id="hangar-hint">🖱️ Drag to orbit &nbsp;•&nbsp; Scroll to zoom &nbsp;•&nbsp; Click a part to select &nbsp;•&nbsp; Hold <b>Shift</b> to free-drag</div>
 <div id="launch-bar">
   <button class="success" id="btn-launch">🚀 TAKE OFF!</button>
 </div>
@@ -308,6 +319,7 @@
     <div class="gauge"><div class="gauge-val" id="hud-speed">0</div><div class="gauge-lbl">Knots</div></div>
     <div class="gauge"><div class="gauge-val" id="hud-alt">0</div><div class="gauge-lbl">Alt (m)</div></div>
     <div class="gauge"><div class="gauge-val" id="hud-throttle">0%</div><div class="gauge-lbl">Throttle</div></div>
+    <div class="gauge"><div class="gauge-val" id="hud-gear" style="color:#4ade80;font-size:15px;">DOWN</div><div class="gauge-lbl">Gear (L)</div></div>
     <div class="gauge"><div class="gauge-val" id="hud-fuel" style="color:#fbbf24;">100%</div><div class="gauge-lbl">Fuel</div></div>
     <div class="gauge"><div class="gauge-val" id="hud-hp" style="color:#4ade80;">100%</div><div class="gauge-lbl">Hull</div></div>
   </div>
@@ -411,9 +423,27 @@ import { TransformControls } from 'three/addons/controls/TransformControls.js';
 
   const _pbrCache = new Map();
 
-  function createAircraftPBR(baseHex, withWindows = false, segLen = 2.8) {
-    const tiles = withWindows ? Math.max(1, Math.round(segLen / 0.6)) : 1;
-    const key = `${baseHex}_${withWindows}_${tiles}`;
+  const WINDOW_STYLES = {
+    a320: { spacing: 0.56, ww: 26, wh: 40, rad: 11, stripe: '#0284c7' },
+    a350: { spacing: 0.60, ww: 32, wh: 46, rad: 14, stripe: '#0f172a' },
+    b737: { spacing: 0.54, ww: 24, wh: 38, rad: 10, stripe: '#0284c7' },
+    b747: { spacing: 0.58, ww: 28, wh: 42, rad: 11, stripe: '#1d4ed8' },
+    b787: { spacing: 0.68, ww: 44, wh: 56, rad: 16, stripe: '#0284c7' }, // iconic oversized Dreamliner windows!
+    md80: { spacing: 0.50, ww: 22, wh: 34, rad: 8,  stripe: '#dc2626' },
+    dc10: { spacing: 0.56, ww: 28, wh: 40, rad: 11, stripe: '#1e3a8a' },
+    c172: { spacing: 0.82, ww: 64, wh: 50, rad: 9,  stripe: '#dc2626' },
+    c208: { spacing: 0.72, ww: 50, wh: 44, rad: 8,  stripe: '#d97706' }
+  };
+
+  function getActiveCockpitStyle() {
+    const ck = save.parts.find(i => i.category === 'cockpit');
+    return (ck && ck.style) ? ck.style : 'a320';
+  }
+
+  function createAircraftPBR(baseHex, withWindows = false, segLen = 2.8, windowStyle = 'a320') {
+    const ws = WINDOW_STYLES[windowStyle] || WINDOW_STYLES.a320;
+    const tiles = withWindows ? Math.max(1, Math.round(segLen / ws.spacing)) : 1;
+    const key = `${baseHex}_${withWindows}_${tiles}_${windowStyle}`;
     if (_pbrCache.has(key)) return _pbrCache.get(key);
     const w = 512, h = withWindows ? 128 : 512;
     const a = makeCanvas(w, h), b = makeCanvas(w, h), rC = makeCanvas(w, h);
@@ -437,30 +467,28 @@ import { TransformControls } from 'three/addons/controls/TransformControls.js';
       actx.strokeRect(p + 1, 1, 126, h - 2); bctx.strokeRect(p + 1, 1, 126, h - 2);
     }
 
-    // TILED rounded-oval passenger cabin windows: EXACTLY 1 window per tile so stretching adds windows instead of distorting them!
+    // Smart Blueprint-Matched TILED cabin windows (1 crisp window per tile, auto-matches attached cockpit!)
     if (withWindows) {
       const sideUs = [0.25, 0.75];
       for (const su of sideUs) {
         const cx = su * w;
-        // Clean waterline cheatline stripe BELOW cabin windows
-        actx.fillStyle = '#0284c7';
+        actx.fillStyle = ws.stripe;
         actx.fillRect(cx + 34, 0, 14, h);
         actx.fillStyle = '#0f2942';
         actx.fillRect(cx + 50, 0, 5, h);
 
-        // Single crisp vertical oval window centered inside this tile (never stretched!)
-        const ww = 30, wh = 44;
-        const wx = cx - 32, wy = (h - wh) / 2;
+        const ww = ws.ww, wh = ws.wh;
+        const wx = cx - ww - 4, wy = (h - wh) / 2;
         actx.fillStyle = '#94a3b8';
-        actx.beginPath(); actx.roundRect(wx - 3, wy - 3, ww + 6, wh + 6, 12); actx.fill();
+        actx.beginPath(); actx.roundRect(wx - 3, wy - 3, ww + 6, wh + 6, ws.rad + 2); actx.fill();
         bctx.fillStyle = 'rgb(58,58,58)';
-        bctx.beginPath(); bctx.roundRect(wx - 2, wy - 2, ww + 4, wh + 4, 11); bctx.fill();
+        bctx.beginPath(); bctx.roundRect(wx - 2, wy - 2, ww + 4, wh + 4, ws.rad + 1); bctx.fill();
         const grad = actx.createLinearGradient(wx, wy, wx + ww, wy + wh);
         grad.addColorStop(0, '#071c30'); grad.addColorStop(0.5, '#13446b'); grad.addColorStop(1, '#041221');
         actx.fillStyle = grad;
-        actx.beginPath(); actx.roundRect(wx, wy, ww, wh, 10); actx.fill();
+        actx.beginPath(); actx.roundRect(wx, wy, ww, wh, ws.rad); actx.fill();
         rctx.fillStyle = 'rgb(12,12,12)';
-        rctx.beginPath(); rctx.roundRect(wx, wy, ww, wh, 10); rctx.fill();
+        rctx.beginPath(); rctx.roundRect(wx, wy, ww, wh, ws.rad); rctx.fill();
       }
     }
 
@@ -1125,7 +1153,7 @@ import { TransformControls } from 'three/addons/controls/TransformControls.js';
   // =========================
   const planeGroup = new THREE.Group(); scene.add(planeGroup);
   let planeMeshes = [], propGroups = [], boostFlames = [], parachuteMesh = null;
-  let animSurfaces = { ailerons: [], elevators: [], rudders: [], noseGears: [], wingTips: [] };
+  let animSurfaces = { ailerons: [], elevators: [], rudders: [], noseGears: [], wingTips: [], gearRetract: [] };
   let contrails = [];
   let selectedUid = null;
 
@@ -1149,14 +1177,35 @@ import { TransformControls } from 'three/addons/controls/TransformControls.js';
   }
 
   function computeStats() {
-    let weight = 0, thrust = 0, lift = 0, stab = 0;
+    let weight = 0, thrust = 0, lift = 0, stab = 0, drag = 0;
+    let cogNum = 0, colNum = 0, liftSum = 0;
     let hasPontoons = false, hasBooster = false, hasEject = false, hasHook = false;
+    let hasGear = false;
     for (const p of save.parts) {
       const mult = p.mirror ? 2 : 1;
-      weight += (p.w || 1) * mult;
+      const pw = (p.w || 1) * mult;
+      weight += pw;
+      cogNum += (p.z || 0) * pw;
       if (p.thrust) thrust += p.thrust * mult;
-      if (p.lift) lift += p.lift * ((p.span || 5) / 5.5) * mult;
-      if (p.stab) stab += p.stab * mult;
+      if (p.lift) {
+        const pl = p.lift * ((p.span || 5) / 5.5) * mult;
+        lift += pl;
+        colNum += (p.z || 0) * pl;
+        liftSum += pl;
+      }
+      if (p.stab) {
+        stab += p.stab * mult;
+        colNum += (p.z || 0) * (p.stab * 0.35 * mult);
+        liftSum += p.stab * 0.35 * mult;
+      }
+      // Aerodynamic drag contribution per part category
+      if (p.category === 'cockpit') drag += 0.28 * mult;
+      else if (p.category === 'fuselage') drag += 0.14 * ((p.len || 3) / 3) * mult;
+      else if (p.category === 'wings') drag += 0.22 * ((p.span || 5) / 5.5) * mult;
+      else if (p.category === 'tail') drag += 0.12 * mult;
+      else if (p.category === 'engines') drag += (p.type === 'eng_booster' ? 0.18 : 0.15) * mult;
+      else if (p.category === 'gear') { hasGear = true; drag += (p.type === 'gear_pontoon' ? 0.42 : 0.22) * mult; }
+      else drag += 0.08 * mult;
       if (p.water) hasPontoons = true;
       if (p.booster) hasBooster = true;
       if (p.eject) hasEject = true;
@@ -1164,13 +1213,21 @@ import { TransformControls } from 'three/addons/controls/TransformControls.js';
     }
     weight = Math.max(4, weight);
     const twr = thrust / weight;
-    return { weight, thrust, twr, lift: Math.max(0.4, lift), stab, hasPontoons, hasBooster, hasEject, hasHook };
+    const cogZ = weight > 0 ? cogNum / weight : 0;
+    const colZ = liftSum > 0 ? colNum / liftSum : cogZ;
+    // Negative Z is forward (nose). cogZ < colZ means nose-heavy (stable); cogZ > colZ means tail-heavy (pitches up).
+    const cogDiff = cogZ - colZ;
+    return {
+      weight, thrust, twr, lift: Math.max(0.4, lift), stab,
+      drag: Math.max(0.3, drag), cogZ, colZ, cogDiff, hasGear,
+      hasPontoons, hasBooster, hasEject, hasHook
+    };
   }
 
   function buildSinglePartMesh(p, sideSign, isSelected) {
     const g = new THREE.Group();
     g.userData.uid = p.uid;
-    const pbr = createAircraftPBR(p.color || 0xe2e8f0, !!p.windows, p.len || 3.0);
+    const pbr = createAircraftPBR(p.color || 0xe2e8f0, !!p.windows, p.len || 3.0, getActiveCockpitStyle());
     const bodyMat = new THREE.MeshPhysicalMaterial({
       map: pbr.map, bumpMap: pbr.bumpMap, bumpScale: 0.08,
       roughnessMap: pbr.roughnessMap,
@@ -1233,52 +1290,58 @@ import { TransformControls } from 'three/addons/controls/TransformControls.js';
     // --- COCKPITS (Compound-curve lofted profiles + 100% FLUSH UV-mapped PBR windshields!) ---
     if (p.category === 'cockpit') {
       const style = p.style;
-      // Distinct blueprint-accurate station-by-station forward fuselage profiles: [t, yTop, yBot, halfW]
-      // t = 0.0 (nose radome tip at -len/2) -> t = 1.0 (flush fuselage join at +len/2)
+      // 12-station blueprint profiles: [t, yTop, yBot, halfW]
+      // Classic jets (737, A320, MD-80, 747, DC-10) feature the sharp concave-to-convex windshield kink!
+      // Modern jets (A350, 787) feature a subtle smooth sculpted kink.
       const BLUEPRINT_PROFILES = {
-        a320: [ // Blunt rounded Airbus nose, short smooth chin, straight brow step into flat 6-pane flight deck
-          [0.00, 0.00,-0.18, 0.06], [0.06, 0.16,-0.38, 0.34], [0.16, 0.30,-0.58, 0.56],
-          [0.29, 0.42,-0.75, 0.74], [0.42, 0.50,-0.87, 0.86], [0.55, 0.72,-0.94, 0.94],
-          [0.69, 0.88,-0.98, 0.98], [0.84, 0.97,-1.00, 1.00], [1.00, 1.00,-1.00, 1.00]
+        a320: [
+          [0.00,-0.02,-0.16, 0.06], [0.05, 0.14,-0.36, 0.32], [0.14, 0.27,-0.56, 0.54],
+          [0.26, 0.36,-0.74, 0.72], [0.36, 0.39,-0.84, 0.82], // concave brow shelf!
+          [0.42, 0.42,-0.88, 0.86], [0.54, 0.74,-0.94, 0.94], // sharp angled flat windshield plane!
+          [0.64, 0.88,-0.98, 0.98], [0.76, 0.96,-1.00, 1.00], [1.00, 1.00,-1.00, 1.00]
         ],
-        a350: [ // Long sleek drooping Airbus A350 nose, continuous smooth swept ramp into black mask windshield
-          [0.00,-0.12,-0.28, 0.05], [0.06, 0.02,-0.44, 0.28], [0.16, 0.18,-0.62, 0.48],
-          [0.28, 0.34,-0.76, 0.66], [0.42, 0.52,-0.88, 0.82], [0.56, 0.72,-0.94, 0.92],
-          [0.70, 0.86,-0.98, 0.97], [0.85, 0.96,-1.00, 1.00], [1.00, 1.00,-1.00, 1.00]
+        b737: [ // Exact KLM 737 reference: low sharp nose, curved nose deck, concave kink, flat angled windshield!
+          [0.00,-0.10,-0.24, 0.05], [0.05, 0.04,-0.40, 0.26], [0.14, 0.18,-0.58, 0.46],
+          [0.26, 0.30,-0.74, 0.64], [0.35, 0.34,-0.83, 0.76], // concave shelf before glass!
+          [0.41, 0.38,-0.88, 0.82], [0.53, 0.72,-0.94, 0.92], // crisp flat angled windshield!
+          [0.64, 0.88,-0.98, 0.97], [0.78, 0.97,-1.00, 1.00], [1.00, 1.00,-1.00, 1.00]
         ],
-        b737: [ // Classic pointed Boeing 737 (KLM ref): low sharp nose cone, crisp flat brow step, deep rounded chin
-          [0.00,-0.08,-0.24, 0.05], [0.05, 0.05,-0.38, 0.26], [0.14, 0.19,-0.55, 0.46],
-          [0.26, 0.32,-0.72, 0.65], [0.39, 0.44,-0.84, 0.80], [0.52, 0.66,-0.92, 0.90],
-          [0.66, 0.85,-0.97, 0.97], [0.82, 0.96,-1.00, 1.00], [1.00, 1.00,-1.00, 1.00]
+        a350: [ // Modern subtle smooth kink drooping nose
+          [0.00,-0.12,-0.28, 0.05], [0.06, 0.03,-0.44, 0.28], [0.16, 0.20,-0.62, 0.48],
+          [0.28, 0.36,-0.76, 0.66], [0.40, 0.46,-0.86, 0.80], [0.46, 0.56,-0.90, 0.85],
+          [0.58, 0.75,-0.95, 0.93], [0.72, 0.89,-0.98, 0.98], [0.86, 0.97,-1.00, 1.00], [1.00, 1.00,-1.00, 1.00]
         ],
-        b747: [ // Widebody 747 nose flowing smoothly into the iconic arched upper-deck hump
-          [0.00,-0.06,-0.24, 0.07], [0.06, 0.10,-0.42, 0.32], [0.16, 0.26,-0.62, 0.54],
-          [0.28, 0.40,-0.78, 0.72], [0.42, 0.54,-0.89, 0.86], [0.55, 0.82,-0.95, 0.94],
-          [0.70, 1.12,-0.99, 0.98], [0.86, 1.16,-1.00, 1.00], [1.00, 1.00,-1.00, 1.00]
+        b747: [ // Widebody 747 sharp brow kink climbing cleanly into the iconic upper-deck hump
+          [0.00,-0.08,-0.24, 0.07], [0.06, 0.08,-0.42, 0.32], [0.16, 0.24,-0.62, 0.54],
+          [0.28, 0.34,-0.78, 0.72], [0.36, 0.38,-0.86, 0.82], // sharp brow shelf
+          [0.42, 0.46,-0.90, 0.87], [0.54, 0.86,-0.96, 0.95], // steep upper-deck windshield!
+          [0.68, 1.14,-0.99, 0.98], [0.84, 1.16,-1.00, 1.00], [1.00, 1.00,-1.00, 1.00]
         ],
-        b787: [ // Continuous silky Dreamliner ogive curve with virtually no forehead kink
+        b787: [ // Modern Dreamliner subtle smooth sculpted kink
           [0.00,-0.06,-0.22, 0.06], [0.06, 0.12,-0.40, 0.30], [0.16, 0.30,-0.60, 0.52],
-          [0.29, 0.48,-0.76, 0.71], [0.44, 0.65,-0.88, 0.85], [0.59, 0.79,-0.95, 0.94],
-          [0.74, 0.91,-0.98, 0.98], [0.87, 0.97,-1.00, 1.00], [1.00, 1.00,-1.00, 1.00]
+          [0.29, 0.46,-0.76, 0.71], [0.40, 0.54,-0.85, 0.82], [0.47, 0.64,-0.90, 0.88],
+          [0.59, 0.80,-0.95, 0.94], [0.74, 0.92,-0.98, 0.98], [0.87, 0.98,-1.00, 1.00], [1.00, 1.00,-1.00, 1.00]
         ],
-        md80: [ // Slender McDonnell Douglas dart nose, pinched cheeks, raised sharp cockpit brow
-          [0.00,-0.04,-0.16, 0.04], [0.07, 0.08,-0.30, 0.24], [0.18, 0.20,-0.48, 0.44],
-          [0.31, 0.34,-0.66, 0.62], [0.44, 0.46,-0.80, 0.78], [0.56, 0.70,-0.90, 0.89],
-          [0.70, 0.86,-0.96, 0.96], [0.85, 0.96,-0.99, 0.99], [1.00, 1.00,-1.00, 1.00]
+        md80: [ // Slender MD-80 dart nose with classic sharp brow step
+          [0.00,-0.04,-0.16, 0.04], [0.07, 0.08,-0.30, 0.24], [0.18, 0.19,-0.48, 0.44],
+          [0.31, 0.30,-0.66, 0.62], [0.40, 0.34,-0.78, 0.74], // concave shelf
+          [0.46, 0.40,-0.84, 0.80], [0.57, 0.74,-0.91, 0.90], // sharp angled glass!
+          [0.70, 0.88,-0.96, 0.96], [0.85, 0.97,-0.99, 0.99], [1.00, 1.00,-1.00, 1.00]
         ],
-        dc10: [ // Broad tall widebody DC-10 nose with deep chin and high broad flight deck
-          [0.00,-0.02,-0.22, 0.07], [0.06, 0.14,-0.44, 0.34], [0.17, 0.28,-0.65, 0.58],
-          [0.30, 0.40,-0.82, 0.76], [0.43, 0.50,-0.92, 0.88], [0.56, 0.74,-0.96, 0.95],
-          [0.70, 0.89,-0.99, 0.98], [0.85, 0.97,-1.00, 1.00], [1.00, 1.00,-1.00, 1.00]
+        dc10: [ // Broad tall DC-10 nose with deep chin and sharp brow step
+          [0.00,-0.02,-0.22, 0.07], [0.06, 0.14,-0.44, 0.34], [0.17, 0.27,-0.65, 0.58],
+          [0.30, 0.35,-0.82, 0.76], [0.39, 0.39,-0.90, 0.85], // concave shelf
+          [0.45, 0.46,-0.93, 0.90], [0.56, 0.78,-0.97, 0.96], // steep widebody windshield!
+          [0.70, 0.91,-0.99, 0.98], [0.85, 0.98,-1.00, 1.00], [1.00, 1.00,-1.00, 1.00]
         ],
-        c172: [ // Short squared Cessna cowling stepping steeply up into flat cabin windshield
-          [0.00, 0.18,-0.52, 0.62], [0.14, 0.24,-0.62, 0.78], [0.28, 0.28,-0.74, 0.88],
-          [0.40, 0.32,-0.86, 0.94], [0.52, 0.76,-0.94, 0.98], [0.66, 0.94,-0.98, 1.00],
+        c172: [ // Squared cowling stepping steeply up into flat GA cabin windshield
+          [0.00, 0.18,-0.52, 0.62], [0.14, 0.24,-0.62, 0.78], [0.28, 0.27,-0.74, 0.88],
+          [0.40, 0.29,-0.86, 0.94], [0.51, 0.78,-0.94, 0.98], [0.66, 0.94,-0.98, 1.00],
           [0.82, 0.99,-1.00, 1.00], [1.00, 1.00,-1.00, 1.00]
         ],
-        c208: [ // Long boxy Caravan turboprop nose with chin scoop stepping into tall flight deck
-          [0.00, 0.06,-0.42, 0.44], [0.12, 0.18,-0.58, 0.64], [0.26, 0.26,-0.72, 0.80],
-          [0.40, 0.34,-0.84, 0.90], [0.54, 0.72,-0.92, 0.96], [0.68, 0.92,-0.97, 0.99],
+        c208: [ // Boxy Caravan nose with steep cabin windshield step
+          [0.00, 0.06,-0.42, 0.44], [0.12, 0.18,-0.58, 0.64], [0.26, 0.25,-0.72, 0.80],
+          [0.40, 0.30,-0.84, 0.90], [0.53, 0.74,-0.92, 0.96], [0.68, 0.92,-0.97, 0.99],
           [0.84, 0.98,-1.00, 1.00], [1.00, 1.00,-1.00, 1.00]
         ]
       };
@@ -1576,16 +1639,41 @@ import { TransformControls } from 'three/addons/controls/TransformControls.js';
           st.position.set(0, 0.55, sz);
         }
       } else {
+        const gearPivot = new THREE.Group();
+        gearPivot.position.set(0, 0.85, 0);
+        g.add(gearPivot);
+
         const strut = add(new THREE.Mesh(new THREE.CylinderGeometry(0.065, 0.065, 0.95, 8), chromeMat));
-        strut.position.y = 0.4;
+        strut.position.y = -0.45;
+        gearPivot.add(strut);
+
         const wheels = p.type === 'gear_bogie' ? [[-0.22,-0.32],[0.22,-0.32],[-0.22,0.32],[0.22,0.32]]
           : p.type === 'gear_main' ? [[-0.2,0],[0.2,0]] : [[-0.14,0],[0.14,0]];
         for (const [wx, wz] of wheels) {
           const tire = add(new THREE.Mesh(new THREE.CylinderGeometry(0.3, 0.3, 0.18, 14), tireMat));
-          tire.rotation.z = Math.PI/2; tire.position.set(wx, -0.06, wz);
+          tire.rotation.z = Math.PI/2; tire.position.set(wx, -0.91, wz);
+          gearPivot.add(tire);
           const hub = add(new THREE.Mesh(new THREE.CylinderGeometry(0.14, 0.14, 0.2, 10), chromeMat));
-          hub.rotation.z = Math.PI/2; hub.position.set(wx, -0.06, wz);
+          hub.rotation.z = Math.PI/2; hub.position.set(wx, -0.91, wz);
+          gearPivot.add(hub);
         }
+
+        // Hinged wheel-well bay doors (open when gear is down, closed flush when retracted)
+        const doorLen = p.type === 'gear_bogie' ? 1.05 : 0.72;
+        const doorW = p.type === 'gear_bogie' ? 0.36 : 0.26;
+        const doors = [];
+        for (const ds of [-1, 1]) {
+          const dp = new THREE.Group();
+          dp.position.set(ds * (doorW + 0.06), 0.88, 0);
+          const doorMesh = add(new THREE.Mesh(new THREE.BoxGeometry(doorW, 0.04, doorLen), bodyMat));
+          doorMesh.position.set(-ds * doorW * 0.5, 0, 0);
+          dp.add(doorMesh);
+          g.add(dp);
+          doors.push({ pivot: dp, side: ds });
+        }
+
+        if (p.type === 'gear_nose') animSurfaces.noseGears.push(gearPivot);
+        animSurfaces.gearRetract.push({ pivot: gearPivot, side: sideSign, type: p.type, doors });
       }
     }
 
@@ -1693,7 +1781,7 @@ import { TransformControls } from 'three/addons/controls/TransformControls.js';
     while (planeGroup.children.length) planeGroup.remove(planeGroup.children[0]);
     planeMeshes = []; propGroups = []; boostFlames = [];
     planeChunks = []; fireAnchors = [];
-    animSurfaces = { ailerons: [], elevators: [], rudders: [], noseGears: [], wingTips: [] };
+    animSurfaces = { ailerons: [], elevators: [], rudders: [], noseGears: [], wingTips: [], gearRetract: [] };
 
     const built = [];
     for (const p of save.parts) {
@@ -1784,6 +1872,39 @@ import { TransformControls } from 'three/addons/controls/TransformControls.js';
     planeGroup.position.copy(savedPos);
     planeGroup.quaternion.copy(savedQuat);
     planeGroup.updateMatrixWorld(true);
+
+    // Open wheel-well bay doors when gear is deployed (default state)
+    for (const gr of animSurfaces.gearRetract) {
+      for (const d of gr.doors) d.pivot.rotation.z = -d.side * 1.55;
+    }
+
+    // Optional 3D Physics Overlay: CoG (yellow) & CoL (cyan) markers (hidden by default)
+    const showOverlay = document.getElementById('chk-physics-overlay')?.checked;
+    if (mode === 'hangar' && showOverlay && save.parts.length) {
+      const stOverlay = computeStats();
+      const cogMat = new THREE.MeshBasicMaterial({ color: 0xfacc15, depthTest: false, transparent: true, opacity: 0.92 });
+      const cogDot = new THREE.Mesh(new THREE.SphereGeometry(0.38, 16, 12), cogMat);
+      cogDot.position.set(0, 0.25, stOverlay.cogZ);
+      cogDot.renderOrder = 999;
+      planeGroup.add(cogDot);
+
+      const cogRing = new THREE.Mesh(new THREE.TorusGeometry(0.56, 0.045, 8, 24), cogMat);
+      cogRing.rotation.x = Math.PI / 2;
+      cogRing.position.set(0, 0.25, stOverlay.cogZ);
+      cogRing.renderOrder = 999;
+      planeGroup.add(cogRing);
+
+      const colMat = new THREE.MeshBasicMaterial({ color: 0x38bdf8, depthTest: false, transparent: true, opacity: 0.92 });
+      const colDot = new THREE.Mesh(new THREE.SphereGeometry(0.34, 16, 12), colMat);
+      colDot.position.set(0, 0.45, stOverlay.colZ);
+      colDot.renderOrder = 999;
+      planeGroup.add(colDot);
+
+      const colArrow = new THREE.Mesh(new THREE.ConeGeometry(0.18, 0.9, 10), colMat);
+      colArrow.position.set(0, 1.2, stOverlay.colZ);
+      colArrow.renderOrder = 999;
+      planeGroup.add(colArrow);
+    }
 
     updateStatsUI();
   }
@@ -1913,7 +2034,19 @@ import { TransformControls } from 'three/addons/controls/TransformControls.js';
     document.getElementById('bar-lift').style.width = Math.min(100, st.lift * 35) + '%';
     document.getElementById('stat-weight').textContent = Math.round(st.weight);
     document.getElementById('bar-weight').style.width = Math.min(100, st.weight * 1.4) + '%';
+    const dEl = document.getElementById('stat-drag');
+    const dBar = document.getElementById('bar-drag');
+    if (dEl) dEl.textContent = st.drag.toFixed(1);
+    if (dBar) dBar.style.width = Math.min(100, st.drag * 22) + '%';
+    const cEl = document.getElementById('stat-cog');
+    if (cEl) {
+      if (st.cogDiff < -1.1) { cEl.textContent = 'Nose-Heavy'; cEl.style.color = '#fbbf24'; }
+      else if (st.cogDiff > 1.1) { cEl.textContent = 'Tail-Heavy'; cEl.style.color = '#f87171'; }
+      else { cEl.textContent = 'Balanced'; cEl.style.color = '#4ade80'; }
+    }
   }
+  const chkPhysicsOverlay = document.getElementById('chk-physics-overlay');
+  if (chkPhysicsOverlay) chkPhysicsOverlay.onchange = () => rebuildPlane();
 
   document.querySelectorAll('.preset-btn').forEach(btn => {
     btn.onclick = () => {
@@ -1947,8 +2080,11 @@ import { TransformControls } from 'three/addons/controls/TransformControls.js';
       stats: st, pos: new THREE.Vector3(0, startY, 10), vel: new THREE.Vector3(0, 0, 0),
       quat: new THREE.Quaternion(), throttle: 0, fuel: 100, hp: 100,
       angVel: { pitch: 0, yaw: 0, roll: 0 }, boosting: false, onGround: true,
+      gearDown: true, gearAnim: 1.0, scrapeTimer: 0,
       ejected: false, damagedRoll: 0, ringsPassed: 0, landTimer: 0, trailTimer: 0
     };
+    const hudGear = document.getElementById('hud-gear');
+    if (hudGear) { hudGear.textContent = 'DOWN'; hudGear.style.color = '#4ade80'; }
     skyRings.forEach(r => { r.passed = false; r.mesh.material.color.setHex(0xfbbf24); r.mesh.visible = (activeMission.id === 'sky_rings' || activeMission.id === 'freeroam'); });
     updateMissionBanner();
   }
@@ -1998,6 +2134,11 @@ import { TransformControls } from 'three/addons/controls/TransformControls.js';
       if (e.code === 'KeyB' && save.settings.controls === 'arcade') triggerEject();
       if (e.code === 'KeyX' && save.settings.controls === 'simlite') triggerEject();
       if (e.code === 'KeyG') dropCargo();
+      if (e.code === 'KeyL' && animSurfaces.gearRetract.length) {
+        flight.gearDown = !flight.gearDown;
+        playTone(flight.gearDown ? 260 : 190, 0.22, 'triangle', 0.14);
+        showToast(flight.gearDown ? '🛞 Gear lowering...' : '✈️ Gear retracting...');
+      }
     }
   });
   window.addEventListener('keyup', e => { keys[e.code] = false; });
@@ -2021,8 +2162,9 @@ import { TransformControls } from 'three/addons/controls/TransformControls.js';
   }
 
   const _smokeGeo = new THREE.IcosahedronGeometry(0.48, 1);
+  const _sparkGeo = new THREE.BoxGeometry(0.08, 0.08, 0.42);
   function spawnSmokeFire(worldPos, burning = false, scale = 1.0) {
-    if (fxParticles.length > 260) return;
+    if (fxParticles.length > 320) return;
     // Billowing dark smoke plume
     const sMat = new THREE.MeshBasicMaterial({
       color: Math.random() > 0.3 ? 0x1e242c : 0x333c48,
@@ -2052,6 +2194,45 @@ import { TransformControls } from 'three/addons/controls/TransformControls.js';
         mesh: fl, isFire: true,
         vel: new THREE.Vector3((Math.random()-0.5)*1.5, 2.0 + Math.random()*2.5, (Math.random()-0.5)*1.5),
         life: 0.35 + Math.random()*0.25, maxLife: 0.55
+      });
+    }
+  }
+
+  function spawnSparks(worldPos, count = 6, baseVel = null) {
+    if (fxParticles.length > 340) return;
+    for (let i = 0; i < count; i++) {
+      const spMat = new THREE.MeshBasicMaterial({
+        color: Math.random() > 0.35 ? 0xfef08a : 0xfb923c,
+        transparent: true, opacity: 0.98, depthWrite: false
+      });
+      const sp = new THREE.Mesh(_sparkGeo, spMat);
+      sp.position.copy(worldPos).add(new THREE.Vector3((Math.random()-0.5)*0.7, 0.12 + Math.random()*0.25, (Math.random()-0.5)*0.7));
+      const v = new THREE.Vector3(
+        (Math.random()-0.5)*14 + (baseVel ? baseVel.x*0.3 : 0),
+        2.5 + Math.random()*7.5,
+        (Math.random()-0.5)*14 + (baseVel ? baseVel.z*0.3 : 0)
+      );
+      sp.lookAt(sp.position.clone().add(v));
+      scene.add(sp);
+      fxParticles.push({ mesh: sp, isFire: true, isSpark: true, vel: v, life: 0.28 + Math.random()*0.32, maxLife: 0.55 });
+    }
+  }
+
+  function spawnDust(worldPos, count = 4, scale = 1.0) {
+    if (fxParticles.length > 340) return;
+    for (let i = 0; i < count; i++) {
+      const dMat = new THREE.MeshBasicMaterial({
+        color: Math.random() > 0.4 ? 0xd2b48c : 0xb0926e,
+        transparent: true, opacity: 0.58, depthWrite: false
+      });
+      const dm = new THREE.Mesh(_smokeGeo, dMat);
+      dm.position.copy(worldPos).add(new THREE.Vector3((Math.random()-0.5)*1.4, 0.15 + Math.random()*0.3, (Math.random()-0.5)*1.4));
+      dm.scale.setScalar((0.75 + Math.random()*0.85) * scale);
+      scene.add(dm);
+      fxParticles.push({
+        mesh: dm, isFire: false, isDust: true,
+        vel: new THREE.Vector3((Math.random()-0.5)*4.5, 1.4 + Math.random()*2.8, (Math.random()-0.5)*4.5),
+        life: 1.0 + Math.random()*0.9, maxLife: 1.9
       });
     }
   }
@@ -2166,6 +2347,10 @@ import { TransformControls } from 'three/addons/controls/TransformControls.js';
       d.mesh.rotation.x += d.rot.x*dt; d.mesh.rotation.y += d.rot.y*dt; d.mesh.rotation.z += d.rot.z*dt;
       const gY = (Math.abs(d.mesh.position.x) < 120 && Math.abs(d.mesh.position.z + 10) < 120) ? 5.05 : 0.4;
       if (d.mesh.position.y < gY) {
+        if (Math.abs(d.vel.y) > 3.5 || Math.hypot(d.vel.x, d.vel.z) > 6) {
+          spawnSparks(d.mesh.position, 4, d.vel);
+          spawnDust(d.mesh.position, 2, 0.9);
+        }
         d.mesh.position.y = gY;
         d.vel.y = Math.abs(d.vel.y) * (save.settings.crash === 'goofy' ? 0.55 : 0.25);
         d.vel.x *= 0.84; d.vel.z *= 0.84;
@@ -2190,13 +2375,19 @@ import { TransformControls } from 'three/addons/controls/TransformControls.js';
       }
     }
 
-    // Update smoke/fire FX particles
+    // Update smoke/fire/spark/dust FX particles
     for (let i = fxParticles.length - 1; i >= 0; i--) {
       const p = fxParticles[i];
       p.life -= dt;
-      p.mesh.position.addScaledVector(p.vel, dt);
-      p.mesh.scale.multiplyScalar(1 + dt * (p.isFire ? 0.8 : 1.35));
-      p.mesh.material.opacity = Math.max(0, (p.life / p.maxLife) * (p.isFire ? 0.9 : 0.65));
+      if (p.isSpark) {
+        p.vel.y -= 24 * dt;
+        p.mesh.position.addScaledVector(p.vel, dt);
+        p.mesh.material.opacity = Math.max(0, p.life / p.maxLife);
+      } else {
+        p.mesh.position.addScaledVector(p.vel, dt);
+        p.mesh.scale.multiplyScalar(1 + dt * (p.isFire ? 0.8 : (p.isDust ? 1.6 : 1.35)));
+        p.mesh.material.opacity = Math.max(0, (p.life / p.maxLife) * (p.isFire ? 0.9 : (p.isDust ? 0.52 : 0.65)));
+      }
       if (p.life <= 0) { scene.remove(p.mesh); p.mesh.material.dispose(); fxParticles.splice(i, 1); }
     }
 
@@ -2277,16 +2468,44 @@ import { TransformControls } from 'three/addons/controls/TransformControls.js';
     animSurfaces.elevators.forEach(el => { el.rotation.x += (pitchIn * 0.48 - el.rotation.x) * sl; });
     animSurfaces.rudders.forEach(r => { r.rotation.y += (yawIn * 0.48 - r.rotation.y) * sl; });
     animSurfaces.noseGears.forEach(ng => {
-      const targetSteer = flight.onGround ? yawIn * 0.38 : 0;
+      const targetSteer = (flight.onGround && flight.gearAnim > 0.7) ? yawIn * 0.38 : 0;
       ng.rotation.y += (targetSteer - ng.rotation.y) * sl;
     });
+
+    // Smooth retractable landing gear animation & wheel-well bay doors
+    const targetGear = flight.gearDown ? 1.0 : 0.0;
+    flight.gearAnim += (targetGear - flight.gearAnim) * Math.min(1, dt * 2.4);
+    const retractAmt = 1.0 - flight.gearAnim;
+    for (const gr of animSurfaces.gearRetract) {
+      if (gr.type === 'gear_nose') {
+        gr.pivot.rotation.x = retractAmt * 1.52;
+      } else {
+        gr.pivot.rotation.z = gr.side * retractAmt * 1.48;
+      }
+      gr.pivot.visible = flight.gearAnim > 0.04;
+      const doorOpen = Math.min(1, flight.gearAnim * 1.6);
+      for (const d of gr.doors) {
+        d.pivot.rotation.z = -d.side * doorOpen * 1.55;
+      }
+    }
+    const hudGear = document.getElementById('hud-gear');
+    if (hudGear) {
+      if (flight.gearAnim > 0.92) { hudGear.textContent = 'DOWN'; hudGear.style.color = '#4ade80'; }
+      else if (flight.gearAnim < 0.08) { hudGear.textContent = 'UP'; hudGear.style.color = '#38bdf8'; }
+      else { hudGear.textContent = 'MOVING'; hudGear.style.color = '#fbbf24'; }
+    }
 
     const speed = flight.vel.length();
     const controlAuth = Math.min(1, speed / 14);
     const ag = 1.0 + Math.min(0.6, st.stab * 0.25);
 
+    // CoG pitch balance: nose-heavy (cogDiff < 0) dips nose gently; tail-heavy (cogDiff > 0) pitches up
+    const cogPitchTorque = (!flight.onGround && speed > 10)
+      ? Math.max(-0.32, Math.min(0.32, st.cogDiff * 0.055)) * controlAuth
+      : 0;
+
     const smooth = Math.min(1, dt * 7.5);
-    flight.angVel.pitch += (pitchIn * 1.25 * ag * controlAuth - flight.angVel.pitch) * smooth;
+    flight.angVel.pitch += (pitchIn * 1.25 * ag * controlAuth + cogPitchTorque - flight.angVel.pitch) * smooth;
     flight.angVel.roll += (rollIn * 1.85 * ag * (flight.onGround ? 0.0 : controlAuth) + flight.damagedRoll - flight.angVel.roll) * smooth;
     flight.angVel.yaw += (yawIn * 1.05 * ag * (flight.onGround ? 1.1 : controlAuth) - flight.angVel.yaw) * smooth;
 
@@ -2326,8 +2545,10 @@ import { TransformControls } from 'three/addons/controls/TransformControls.js';
       accel.y += forward.y * fwdSpeed * 0.42;
     }
 
-    // Subtle coordinated turn induced drag when banked steeply
+    // Coordinated turn drag + airframe/gear drag (retracted gear reduces drag noticeably!)
     const turnDrag = Math.abs(Math.sin(bankAngle)) * 0.004;
+    const gearDrag = (st.hasGear && flight.gearAnim > 0.2) ? (0.0028 * flight.gearAnim) : 0;
+    const airframeDrag = Math.min(0.006, (st.drag || 1) * 0.0011);
 
     const wind = save.settings.weather === 'storm' ? 5.5 : 1.0;
     if (!flight.onGround) {
@@ -2336,7 +2557,7 @@ import { TransformControls } from 'three/addons/controls/TransformControls.js';
     }
 
     flight.vel.addScaledVector(accel, dt);
-    const dragBase = flight.onGround ? 0.985 : (0.992 - turnDrag);
+    const dragBase = flight.onGround ? 0.985 : Math.max(0.975, 0.994 - turnDrag - gearDrag - airframeDrag);
     flight.vel.multiplyScalar(Math.pow(dragBase, dt * 60));
     if (fwdSpeed > 8 && !flight.onGround) {
       const targetVel = forward.clone().multiplyScalar(flight.vel.length());
@@ -2370,6 +2591,8 @@ import { TransformControls } from 'three/addons/controls/TransformControls.js';
       if (impact > 22) { triggerCrash(`Severe impact (${Math.round(impact)} m/s)!`); return; }
       if (impact > 9.5) {
         playCrashSound();
+        spawnSparks(flight.pos.clone().setY(surfaceY + 0.3), 10, flight.vel);
+        spawnDust(flight.pos.clone().setY(surfaceY + 0.4), 6, 1.4);
         const goofy = save.settings.crash === 'goofy';
         let snapped = 0;
         for (const ch of planeChunks) {
@@ -2383,6 +2606,18 @@ import { TransformControls } from 'three/addons/controls/TransformControls.js';
         if (flight.hp <= 0 || planeChunks.filter(c => c.category === 'cockpit' && c.broken).length > 0) {
           triggerCrash(`Airframe broke apart (${Math.round(impact)} m/s)!`);
           return;
+        }
+      } else if (impact > 5.0) {
+        spawnDust(flight.pos.clone().setY(surfaceY + 0.35), 4, 1.1);
+      }
+      // Bright sparks & dust clouds when scraping the runway/sand with gear retracted or missing!
+      if ((flight.gearAnim < 0.35 || !st.hasGear) && speed > 6) {
+        flight.scrapeTimer += dt;
+        if (flight.scrapeTimer > 0.05) {
+          flight.scrapeTimer = 0;
+          const spPos = flight.pos.clone().setY(surfaceY + 0.25);
+          spawnSparks(spPos, 5, flight.vel);
+          spawnDust(spPos, 3, 1.0);
         }
       }
       flight.pos.y = surfaceY + clearance;
@@ -2446,8 +2681,8 @@ import { TransformControls } from 'three/addons/controls/TransformControls.js';
   }
   function updateControlsHint() {
     document.getElementById('controls-text').innerHTML = save.settings.controls === 'arcade'
-      ? `<b>Arcade:</b> <kbd>Shift</kbd>/<kbd>Z</kbd> (<kbd>↑/↓</kbd>) Throttle &nbsp; <kbd>W/S</kbd> Pitch &nbsp; <kbd>A/D</kbd> Roll &nbsp; <kbd>Q/E</kbd> Rudder Yaw<br><kbd>Space</kbd> Boost &nbsp; <kbd>B</kbd> Eject &nbsp; <kbd>G</kbd> Drop Cargo`
-      : `<b>Sim-Lite:</b> <kbd>R</kbd>/<kbd>F</kbd> (<kbd>↑/↓</kbd>) Throttle &nbsp; <kbd>W/S</kbd> Pitch &nbsp; <kbd>A/D</kbd> Roll &nbsp; <kbd>Q/E</kbd> Rudder Yaw<br><kbd>Space</kbd> Boost &nbsp; <kbd>X</kbd> Eject &nbsp; <kbd>G</kbd> Drop Cargo`;
+      ? `<b>Arcade:</b> <kbd>Shift</kbd>/<kbd>Z</kbd> (<kbd>↑/↓</kbd>) Throttle &nbsp; <kbd>W/S</kbd> Pitch &nbsp; <kbd>A/D</kbd> Roll &nbsp; <kbd>Q/E</kbd> Rudder Yaw<br><kbd>L</kbd> Gear &nbsp; <kbd>Space</kbd> Boost &nbsp; <kbd>B</kbd> Eject &nbsp; <kbd>G</kbd> Drop Cargo`
+      : `<b>Sim-Lite:</b> <kbd>R</kbd>/<kbd>F</kbd> (<kbd>↑/↓</kbd>) Throttle &nbsp; <kbd>W/S</kbd> Pitch &nbsp; <kbd>A/D</kbd> Roll &nbsp; <kbd>Q/E</kbd> Rudder Yaw<br><kbd>L</kbd> Gear &nbsp; <kbd>Space</kbd> Boost &nbsp; <kbd>X</kbd> Eject &nbsp; <kbd>G</kbd> Drop Cargo`;
   }
   let toastTimer = null;
   function showToast(msg) { const t = document.getElementById('toast'); t.textContent = msg; t.classList.add('show'); clearTimeout(toastTimer); toastTimer = setTimeout(() => t.classList.remove('show'), 2500); }
