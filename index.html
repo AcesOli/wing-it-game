@@ -2038,13 +2038,13 @@ import { TransformControls } from 'three/addons/controls/TransformControls.js';
     // Rotate 180° around Y so nose points -Z (Wing It! forward axis).
     clone.rotation.y = Math.PI;
     clone.updateMatrixWorld(true);
-    const rawBox = new THREE.Box3().setFromObject(clone);
+    const rawBox = new THREE.Box3().setFromObject(clone, true);
     const rawSize = rawBox.getSize(new THREE.Vector3());
     const targetSpan = 14.6; // Match Wing It! A320 scale
     const s = targetSpan / Math.max(0.01, rawSize.x);
     clone.scale.setScalar(s);
     clone.updateMatrixWorld(true);
-    const scaledBox = new THREE.Box3().setFromObject(clone);
+    const scaledBox = new THREE.Box3().setFromObject(clone, true);
     const center = scaledBox.getCenter(new THREE.Vector3());
     clone.position.set(-center.x, -center.y, -center.z);
 
@@ -2173,7 +2173,7 @@ import { TransformControls } from 'three/addons/controls/TransformControls.js';
       const box = new THREE.Box3();
       const tmp = new THREE.Box3();
       for (const m of planeMeshes) {
-        tmp.setFromObject(m);
+        tmp.setFromObject(m, !!m.userData.isRealA320);
         if (isFinite(tmp.min.y)) box.union(tmp);
       }
       if (isFinite(box.min.y)) minY = box.min.y;
