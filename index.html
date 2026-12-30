@@ -324,6 +324,10 @@
     <div class="gauge"><div class="gauge-val" id="hud-hp" style="color:#4ade80;">100%</div><div class="gauge-lbl">Hull</div></div>
   </div>
   <div id="hud-bottom-right"><div id="controls-text"></div></div>
+  <div id="hud-radar-wrap" style="position:fixed;top:64px;right:16px;width:138px;padding:6px;background:rgba(15,23,42,0.72);border:1px solid rgba(148,163,184,0.35);border-radius:14px;backdrop-filter:blur(8px);text-align:center;pointer-events:none;">
+    <canvas id="hud-radar" width="124" height="124" style="border-radius:50%;display:block;margin:0 auto;"></canvas>
+    <div style="font-size:10px;color:#94a3b8;margin-top:3px;font-weight:600;letter-spacing:0.4px;">WORLD RADAR (90km)</div>
+  </div>
 </div>
 
 <div id="toast"></div>
@@ -698,7 +702,7 @@ import { TransformControls } from 'three/addons/controls/TransformControls.js';
       img.data[idx] = img.data[idx+1] = img.data[idx+2] = val; img.data[idx+3] = 255;
     }
     ctx.putImageData(img, 0, 0);
-    return finalizeTex(c, 28, 28, false);
+    return finalizeTex(c, 180, 180, false);
   }
 
   function createCloudSpriteTex() {
@@ -938,7 +942,7 @@ import { TransformControls } from 'three/addons/controls/TransformControls.js';
   // =========================
   const container = document.getElementById('canvas-container');
   const scene = new THREE.Scene();
-  const camera = new THREE.PerspectiveCamera(56, window.innerWidth / window.innerHeight, 0.5, 18000);
+  const camera = new THREE.PerspectiveCamera(56, window.innerWidth / window.innerHeight, 0.5, 65000);
   const renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
   renderer.setSize(window.innerWidth, window.innerHeight);
   renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
@@ -967,7 +971,7 @@ import { TransformControls } from 'three/addons/controls/TransformControls.js';
         gl_FragColor=vec4(col,1.0);
       }`
   });
-  scene.add(new THREE.Mesh(new THREE.SphereGeometry(14000, 32, 20), skyMat));
+  scene.add(new THREE.Mesh(new THREE.SphereGeometry(52000, 32, 20), skyMat));
 
   const pmrem = new THREE.PMREMGenerator(renderer);
   let envRT = null, hdriEnvTex = null;
@@ -997,15 +1001,15 @@ import { TransformControls } from 'three/addons/controls/TransformControls.js';
   const carrierDeckTex = createCarrierDeckTex();
 
   const oceanMat = new THREE.MeshStandardMaterial({ color: 0x065f8d, roughness: 0.14, metalness: 0.65, bumpMap: oceanBump, bumpScale: 1.5, envMapIntensity: 1.35 });
-  const ocean = new THREE.Mesh(new THREE.PlaneGeometry(24000, 24000, 48, 48), oceanMat);
+  const ocean = new THREE.Mesh(new THREE.PlaneGeometry(90000, 90000, 64, 64), oceanMat);
   ocean.rotation.x = -Math.PI / 2; ocean.receiveShadow = true; scene.add(ocean);
 
   const cloudSprites = [];
-  for (let i = 0; i < 120; i++) {
-    const sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: cloudSpriteTex, transparent: true, opacity: 0.5 + Math.random()*0.28, depthWrite: false }));
-    const sc = 110 + Math.random() * 190; sp.scale.set(sc * 2.1, sc * 0.72, 1);
-    sp.position.set((Math.random()-0.5)*12000, 140+Math.random()*220, (Math.random()-0.5)*12000);
-    scene.add(sp); cloudSprites.push({ sprite: sp, speed: 2.0 + Math.random()*4.5 });
+  for (let i = 0; i < 180; i++) {
+    const sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: cloudSpriteTex, transparent: true, opacity: 0.48 + Math.random()*0.28, depthWrite: false }));
+    const sc = 220 + Math.random() * 440; sp.scale.set(sc * 2.2, sc * 0.72, 1);
+    sp.position.set((Math.random()-0.5)*44000, 210+Math.random()*380, (Math.random()-0.5)*44000);
+    scene.add(sp); cloudSprites.push({ sprite: sp, speed: 3.0 + Math.random()*6.5 });
   }
 
   const rainGeo = new THREE.BufferGeometry();
@@ -1124,22 +1128,26 @@ import { TransformControls } from 'three/addons/controls/TransformControls.js';
     parent.add(g);
   }
 
-  // --- 1. HOME ISLAND (~25x larger area, centered at z=-240, radius ~720!) ---
-  const homeIsland = new THREE.Group();
-  const hSand = createOrganicIsland(740, 4.0, 40, new THREE.MeshStandardMaterial({ map: sandPBR.map, bumpMap: sandPBR.bumpMap, bumpScale: 0.35, roughness: 0.95 }), 0.18);
-  hSand.position.set(0, 0.2, -240); homeIsland.add(hSand);
-  const hGrass = createOrganicIsland(665, 5.5, 40, new THREE.MeshStandardMaterial({ map: grassPBR.map, bumpMap: grassPBR.bumpMap, bumpScale: 0.35, roughness: 0.9 }), 0.18);
-  hGrass.position.set(0, 2.0, -240); homeIsland.add(hGrass);
+  const worldMapIslands = [];
+  function regMapIsland(name, x, z, r, color) { worldMapIslands.push({ name, x, z, r, color }); }
 
-  // Massive 680-unit international runway starting right outside the Hangar bay (z=50 -> z=-630)!
-  const homeRunway = new THREE.Mesh(new THREE.BoxGeometry(28, 0.5, 680), new THREE.MeshStandardMaterial({ map: runwayPBR.map, bumpMap: runwayPBR.bumpMap, bumpScale: 0.2, roughness: 0.85 }));
-  homeRunway.position.set(0, 4.7, -290); homeRunway.receiveShadow = true; homeIsland.add(homeRunway);
+  // --- 1. HOME ISLAND (MEGA CONTINENT, radius ~1950, runway 1400 units!) ---
+  const homeIsland = new THREE.Group();
+  const hSand = createOrganicIsland(1980, 4.0, 44, new THREE.MeshStandardMaterial({ map: sandPBR.map, bumpMap: sandPBR.bumpMap, bumpScale: 0.4, roughness: 0.95 }), 0.19);
+  hSand.position.set(0, 0.2, -650); homeIsland.add(hSand);
+  const hGrass = createOrganicIsland(1800, 5.5, 44, new THREE.MeshStandardMaterial({ map: grassPBR.map, bumpMap: grassPBR.bumpMap, bumpScale: 0.4, roughness: 0.9 }), 0.19);
+  hGrass.position.set(0, 2.0, -650); homeIsland.add(hGrass);
+  regMapIsland('Home', 0, -650, 1900, '#4ade80');
+
+  // Colossal 1400-unit international runway starting right outside the Hangar bay (z=50 -> z=-1350)!
+  const homeRunway = new THREE.Mesh(new THREE.BoxGeometry(34, 0.5, 1400), new THREE.MeshStandardMaterial({ map: runwayPBR.map, bumpMap: runwayPBR.bumpMap, bumpScale: 0.2, roughness: 0.85 }));
+  homeRunway.position.set(0, 4.7, -650); homeRunway.receiveShadow = true; homeIsland.add(homeRunway);
 
   // Airport Control Tower beside the Hangar & Runway
-  const towerGrp = new THREE.Group(); towerGrp.position.set(42, 4.7, -15);
-  const twShaft = new THREE.Mesh(new THREE.BoxGeometry(8, 28, 8), _townMatWall); twShaft.position.y = 14; towerGrp.add(twShaft);
-  const twCab = new THREE.Mesh(new THREE.CylinderGeometry(7.2, 5.8, 6, 8), new THREE.MeshStandardMaterial({ color: 0x0f172a, metalness: 0.65, roughness: 0.18 })); twCab.position.y = 30.5; towerGrp.add(twCab);
-  const twCap = new THREE.Mesh(new THREE.CylinderGeometry(8.0, 7.6, 1.4, 8), _townMatWall); twCap.position.y = 34.2; towerGrp.add(twCap);
+  const towerGrp = new THREE.Group(); towerGrp.position.set(48, 4.7, -15);
+  const twShaft = new THREE.Mesh(new THREE.BoxGeometry(9, 34, 9), _townMatWall); twShaft.position.y = 17; towerGrp.add(twShaft);
+  const twCab = new THREE.Mesh(new THREE.CylinderGeometry(8.2, 6.4, 7, 8), new THREE.MeshStandardMaterial({ color: 0x0f172a, metalness: 0.65, roughness: 0.18 })); twCab.position.y = 37; towerGrp.add(twCab);
+  const twCap = new THREE.Mesh(new THREE.CylinderGeometry(9.0, 8.6, 1.6, 8), _townMatWall); twCap.position.y = 41.2; towerGrp.add(twCap);
   homeIsland.add(towerGrp);
 
   // --- BIG OPEN-DOOR HANGAR BAY (exact position kept at x=0, z=44, opening toward -Z down the runway!) ---
@@ -1174,128 +1182,185 @@ import { TransformControls } from 'three/addons/controls/TransformControls.js';
   toolbox.position.set(-10.5, 1.0, 2.5); hangarBay.add(toolbox);
   homeIsland.add(hangarBay);
 
-  // Home Island mountain ridges (safely outside the runway approach corridor!)
-  [[-380, -340, 165, 145], [-430, -140, 140, 118], [-320, -560, 145, 105],
-   [370, -400, 180, 160], [420, -180, 145, 115], [300, 160, 150, 92], [-290, 190, 130, 82]
-  ].forEach(([mx, mz, mr, mh]) => addMountainPeak(homeIsland, mx, 4.7, mz, mr, mh, mh > 110));
+  // Towering mountain ranges encircling Home Island (safely outside runway corridor!)
+  [[-820, -680, 390, 360], [-1080, -240, 360, 290], [-740, -1380, 410, 320],
+   [840, -820, 440, 420], [1050, -320, 370, 310], [760, 480, 380, 260], [-720, 520, 350, 240],
+   [280, -1980, 340, 270], [-420, -1860, 360, 295]
+  ].forEach(([mx, mz, mr, mh]) => addMountainPeak(homeIsland, mx, 4.7, mz, mr, mh, mh > 230));
 
-  // Home Island coastal town (west of the runway)
-  addCoastalTown(homeIsland, -155, 4.7, -210, 24, 120, 260);
-  addCoastalTown(homeIsland, 145, 4.7, -380, 14, 95, 180);
+  // Sprawling coastal towns flanking the giant runway
+  addCoastalTown(homeIsland, -185, 4.7, -320, 32, 160, 420);
+  addCoastalTown(homeIsland, 185, 4.7, -640, 28, 150, 380);
+  addCoastalTown(homeIsland, -220, 4.7, -1080, 22, 140, 280);
 
-  // Dense instanced forest + perimeter palms on Home Island
+  // Massive instanced pine forest (460 trees!) + perimeter palms
   const homeTrees = [];
-  for (let i = 0; i < 240; i++) {
+  for (let i = 0; i < 460; i++) {
     const a = Math.random() * Math.PI * 2;
-    const r = 110 + Math.random() * 490;
-    const tx = Math.cos(a) * r, tz = -240 + Math.sin(a) * r;
-    if (Math.abs(tx) < 75 && tz > -680 && tz < 110) continue; // Keep runway & hangar clear
-    if (tx > -235 && tx < -75 && tz > -360 && tz < -60) continue; // Keep town clear
-    homeTrees.push([tx, tz, 0.9 + Math.random() * 0.9]);
+    const r = 140 + Math.random() * 1450;
+    const tx = Math.cos(a) * r, tz = -650 + Math.sin(a) * r;
+    if (Math.abs(tx) < 95 && tz > -1420 && tz < 140) continue; // Keep runway & hangar clear
+    if (tx > -310 && tx < -85 && tz > -560 && tz < -80) continue;
+    if (tx > 95 && tx < 290 && tz > -880 && tz < -400) continue;
+    homeTrees.push([tx, tz, 1.0 + Math.random() * 1.4]);
   }
   addForestInstanced(homeIsland, 4.7, homeTrees);
-  for (let i = 0; i < 28; i++) {
-    const a = (i / 28) * Math.PI * 2, r = 560 + Math.random() * 75;
-    const px = Math.cos(a) * r, pz = -240 + Math.sin(a) * r;
-    if (Math.abs(px) > 65 || pz < -690) addPalm(homeIsland, px, 4.6, pz);
+  for (let i = 0; i < 48; i++) {
+    const a = (i / 48) * Math.PI * 2, r = 1580 + Math.random() * 180;
+    const px = Math.cos(a) * r, pz = -650 + Math.sin(a) * r;
+    if (Math.abs(px) > 95 || pz < -1440) addPalm(homeIsland, px, 4.6, pz);
   }
   scene.add(homeIsland);
-  landingZones.push({ id: 'home', name: 'Home Island', x: 0, y: 5.0, z: -290, halfW: 26, halfL: 360, isWater: false });
+  landingZones.push({ id: 'home', name: 'Home Island', x: 0, y: 5.0, z: -650, halfW: 32, halfL: 720, isWater: false });
 
-  // --- 2. CLIFFSIDE OUTPOST (huge elevated mesa + 460-unit runway) ---
-  const cliffIsland = new THREE.Group(); cliffIsland.position.set(1750, 0, -2200);
-  const cRock = createOrganicIsland(480, 38, 34, _rockMatShared, 0.22);
-  cRock.position.y = 18; cliffIsland.add(cRock);
-  const cGrass = createOrganicIsland(400, 3.0, 32, new THREE.MeshStandardMaterial({ map: grassPBR.map, bumpMap: grassPBR.bumpMap, bumpScale: 0.35, roughness: 0.88 }), 0.2);
-  cGrass.position.y = 37.5; cliffIsland.add(cGrass);
-  const cRwy = new THREE.Mesh(new THREE.BoxGeometry(24, 0.5, 460), new THREE.MeshStandardMaterial({ map: runwayPBR.map, bumpMap: runwayPBR.bumpMap, bumpScale: 0.2, roughness: 0.85 }));
-  cRwy.position.set(0, 38.95, 0); cliffIsland.add(cRwy);
-  addMountainPeak(cliffIsland, 210, 38.8, -140, 125, 130, true);
-  addMountainPeak(cliffIsland, -220, 38.8, 120, 105, 95, false);
-  addCoastalTown(cliffIsland, -110, 38.8, -30, 12, 85, 140);
+  // --- 2. CLIFFSIDE OUTPOST (huge elevated mesa + 950-unit runway) ---
+  const cliffIsland = new THREE.Group(); cliffIsland.position.set(5800, 0, -7200);
+  const cRock = createOrganicIsland(1350, 56, 36, _rockMatShared, 0.22);
+  cRock.position.y = 26; cliffIsland.add(cRock);
+  const cGrass = createOrganicIsland(1150, 4.0, 34, new THREE.MeshStandardMaterial({ map: grassPBR.map, bumpMap: grassPBR.bumpMap, bumpScale: 0.4, roughness: 0.88 }), 0.2);
+  cGrass.position.y = 55; cliffIsland.add(cGrass);
+  const cRwy = new THREE.Mesh(new THREE.BoxGeometry(30, 0.5, 950), new THREE.MeshStandardMaterial({ map: runwayPBR.map, bumpMap: runwayPBR.bumpMap, bumpScale: 0.2, roughness: 0.85 }));
+  cRwy.position.set(0, 57.1, 0); cliffIsland.add(cRwy);
+  addMountainPeak(cliffIsland, 560, 57, -340, 340, 360, true);
+  addMountainPeak(cliffIsland, -580, 57, 290, 290, 275, true);
+  addCoastalTown(cliffIsland, -260, 57, -60, 20, 140, 260);
   const cliffTrees = [];
-  for (let i = 0; i < 110; i++) {
-    const a = Math.random() * Math.PI * 2, r = 90 + Math.random() * 260;
+  for (let i = 0; i < 220; i++) {
+    const a = Math.random() * Math.PI * 2, r = 140 + Math.random() * 820;
     const tx = Math.cos(a) * r, tz = Math.sin(a) * r;
-    if (Math.abs(tx) < 55 && Math.abs(tz) < 250) continue;
-    cliffTrees.push([tx, tz, 0.9 + Math.random() * 0.8]);
+    if (Math.abs(tx) < 75 && Math.abs(tz) < 520) continue;
+    cliffTrees.push([tx, tz, 1.0 + Math.random() * 1.2]);
   }
-  addForestInstanced(cliffIsland, 38.8, cliffTrees);
+  addForestInstanced(cliffIsland, 57, cliffTrees);
   scene.add(cliffIsland);
-  landingZones.push({ id: 'cliff', name: 'Cliffside Outpost', x: 1750, y: 39.2, z: -2200, halfW: 26, halfL: 240, isWater: false });
+  landingZones.push({ id: 'cliff', name: 'Cliffside Outpost', x: 5800, y: 57.4, z: -7200, halfW: 30, halfL: 490, isWater: false });
+  regMapIsland('Cliffside', 5800, -7200, 1300, '#a3a3a3');
 
   // --- 3. ATOLL LAGOON (giant tropical ring island!) ---
-  const atoll = new THREE.Group(); atoll.position.set(-2100, 0, -1850);
-  const aRing = new THREE.Mesh(new THREE.TorusGeometry(470, 82, 12, 42), new THREE.MeshStandardMaterial({ map: sandPBR.map, bumpMap: sandPBR.bumpMap, bumpScale: 0.3, roughness: 0.94 }));
-  aRing.rotation.x = Math.PI/2; aRing.scale.set(1, 1, 0.14); aRing.position.y = 1.6; atoll.add(aRing);
-  const lBeac = new THREE.Mesh(new THREE.TorusGeometry(115, 3.2, 8, 36), new THREE.MeshStandardMaterial({ color: 0x38bdf8, emissive: 0x0284c7 }));
-  lBeac.rotation.x = Math.PI/2; lBeac.position.y = 1.5; atoll.add(lBeac);
-  for (let i = 0; i < 42; i++) {
-    const a = (i / 42) * Math.PI * 2;
-    addPalm(atoll, Math.cos(a) * 470, 6.2, Math.sin(a) * 470);
+  const atoll = new THREE.Group(); atoll.position.set(-7200, 0, -5600);
+  const aRing = new THREE.Mesh(new THREE.TorusGeometry(1300, 220, 12, 48), new THREE.MeshStandardMaterial({ map: sandPBR.map, bumpMap: sandPBR.bumpMap, bumpScale: 0.35, roughness: 0.94 }));
+  aRing.rotation.x = Math.PI/2; aRing.scale.set(1, 1, 0.14); aRing.position.y = 2.4; atoll.add(aRing);
+  const lBeac = new THREE.Mesh(new THREE.TorusGeometry(280, 6.5, 8, 36), new THREE.MeshStandardMaterial({ color: 0x38bdf8, emissive: 0x0284c7 }));
+  lBeac.rotation.x = Math.PI/2; lBeac.position.y = 1.8; atoll.add(lBeac);
+  for (let i = 0; i < 64; i++) {
+    const a = (i / 64) * Math.PI * 2;
+    addPalm(atoll, Math.cos(a) * 1300, 10.2, Math.sin(a) * 1300);
   }
   scene.add(atoll);
-  landingZones.push({ id: 'lagoon', name: 'Atoll Lagoon', x: -2100, y: 0.5, z: -1850, halfW: 290, halfL: 290, isWater: true });
+  landingZones.push({ id: 'lagoon', name: 'Atoll Lagoon', x: -7200, y: 0.5, z: -5600, halfW: 820, halfL: 820, isWater: true });
+  regMapIsland('Atoll', -7200, -5600, 1350, '#38bdf8');
 
-  // --- 4. EMERALD VALLEY (New massive island #4 with twin peaks & valley airstrip!) ---
-  const emeraldIsland = new THREE.Group(); emeraldIsland.position.set(-1450, 0, -3400);
-  const eSand = createOrganicIsland(620, 4.0, 36, new THREE.MeshStandardMaterial({ map: sandPBR.map, bumpMap: sandPBR.bumpMap, bumpScale: 0.35, roughness: 0.95 }), 0.2);
+  // --- 4. EMERALD VALLEY (giant alpine continent with twin mega-peaks!) ---
+  const emeraldIsland = new THREE.Group(); emeraldIsland.position.set(-5200, 0, -11800);
+  const eSand = createOrganicIsland(1800, 4.0, 38, new THREE.MeshStandardMaterial({ map: sandPBR.map, bumpMap: sandPBR.bumpMap, bumpScale: 0.4, roughness: 0.95 }), 0.2);
   eSand.position.y = 0.2; emeraldIsland.add(eSand);
-  const eGrass = createOrganicIsland(555, 6.0, 36, new THREE.MeshStandardMaterial({ map: grassPBR.map, bumpMap: grassPBR.bumpMap, bumpScale: 0.35, roughness: 0.9 }), 0.2);
+  const eGrass = createOrganicIsland(1620, 6.0, 38, new THREE.MeshStandardMaterial({ map: grassPBR.map, bumpMap: grassPBR.bumpMap, bumpScale: 0.4, roughness: 0.9 }), 0.2);
   eGrass.position.y = 2.8; emeraldIsland.add(eGrass);
-  const eRwy = new THREE.Mesh(new THREE.BoxGeometry(24, 0.5, 420), new THREE.MeshStandardMaterial({ map: runwayPBR.map, bumpMap: runwayPBR.bumpMap, bumpScale: 0.2, roughness: 0.85 }));
+  const eRwy = new THREE.Mesh(new THREE.BoxGeometry(30, 0.5, 920), new THREE.MeshStandardMaterial({ map: runwayPBR.map, bumpMap: runwayPBR.bumpMap, bumpScale: 0.2, roughness: 0.85 }));
   eRwy.position.set(0, 5.95, 0); emeraldIsland.add(eRwy);
-  addMountainPeak(emeraldIsland, -270, 5.8, -160, 175, 195, true);
-  addMountainPeak(emeraldIsland, 280, 5.8, 130, 155, 155, true);
-  addCoastalTown(emeraldIsland, 130, 5.8, -90, 18, 100, 190);
+  addMountainPeak(emeraldIsland, -760, 5.8, -420, 460, 460, true);
+  addMountainPeak(emeraldIsland, 780, 5.8, 360, 420, 390, true);
+  addCoastalTown(emeraldIsland, 290, 5.8, -180, 26, 150, 300);
   const eTrees = [];
-  for (let i = 0; i < 190; i++) {
-    const a = Math.random() * Math.PI * 2, r = 95 + Math.random() * 400;
+  for (let i = 0; i < 320; i++) {
+    const a = Math.random() * Math.PI * 2, r = 150 + Math.random() * 1240;
     const tx = Math.cos(a) * r, tz = Math.sin(a) * r;
-    if (Math.abs(tx) < 55 && Math.abs(tz) < 235) continue;
-    eTrees.push([tx, tz, 1.0 + Math.random() * 0.95]);
+    if (Math.abs(tx) < 75 && Math.abs(tz) < 510) continue;
+    eTrees.push([tx, tz, 1.1 + Math.random() * 1.3]);
   }
   addForestInstanced(emeraldIsland, 5.8, eTrees);
   scene.add(emeraldIsland);
-  landingZones.push({ id: 'emerald', name: 'Emerald Valley', x: -1450, y: 6.2, z: -3400, halfW: 24, halfL: 220, isWater: false });
+  landingZones.push({ id: 'emerald', name: 'Emerald Valley', x: -5200, y: 6.2, z: -11800, halfW: 30, halfL: 480, isWater: false });
+  regMapIsland('Emerald', -5200, -11800, 1750, '#22c55e');
 
-  // --- 5. VOLCANO RIDGE (New massive island #5 with glowing magma crater!) ---
-  const volcanoIsland = new THREE.Group(); volcanoIsland.position.set(1950, 0, 1200);
-  const vSand = createOrganicIsland(560, 4.0, 34, new THREE.MeshStandardMaterial({ map: sandPBR.map, bumpMap: sandPBR.bumpMap, bumpScale: 0.35, roughness: 0.95 }), 0.22);
+  // --- 5. VOLCANO RIDGE (colossal magma volcano island!) ---
+  const volcanoIsland = new THREE.Group(); volcanoIsland.position.set(6800, 0, 4600);
+  const vSand = createOrganicIsland(1650, 4.0, 36, new THREE.MeshStandardMaterial({ map: sandPBR.map, bumpMap: sandPBR.bumpMap, bumpScale: 0.4, roughness: 0.95 }), 0.22);
   vSand.position.y = 0.2; volcanoIsland.add(vSand);
-  const vGrass = createOrganicIsland(485, 6.0, 34, new THREE.MeshStandardMaterial({ color: 0x3b4d32, roughness: 0.92 }), 0.22);
+  const vGrass = createOrganicIsland(1450, 6.0, 36, new THREE.MeshStandardMaterial({ color: 0x3b4d32, roughness: 0.92 }), 0.22);
   vGrass.position.y = 2.8; volcanoIsland.add(vGrass);
-  const vRwy = new THREE.Mesh(new THREE.BoxGeometry(24, 0.5, 380), new THREE.MeshStandardMaterial({ map: runwayPBR.map, bumpMap: runwayPBR.bumpMap, bumpScale: 0.2, roughness: 0.85 }));
-  vRwy.position.set(-140, 5.95, 0); volcanoIsland.add(vRwy);
+  const vRwy = new THREE.Mesh(new THREE.BoxGeometry(30, 0.5, 850), new THREE.MeshStandardMaterial({ map: runwayPBR.map, bumpMap: runwayPBR.bumpMap, bumpScale: 0.2, roughness: 0.85 }));
+  vRwy.position.set(-420, 5.95, 0); volcanoIsland.add(vRwy);
   const vMat = new THREE.MeshStandardMaterial({ color: 0x2a2727, roughness: 0.95 });
-  const vPeak = new THREE.Mesh(new THREE.CylinderGeometry(58, 265, 225, 20, 4), vMat);
-  vPeak.position.set(125, 114, -40); volcanoIsland.add(vPeak);
-  const lavaPool = new THREE.Mesh(new THREE.CircleGeometry(52, 20), new THREE.MeshBasicMaterial({ color: 0xf97316 }));
-  lavaPool.rotation.x = -Math.PI / 2; lavaPool.position.set(125, 224.5, -40); volcanoIsland.add(lavaPool);
+  const vPeak = new THREE.Mesh(new THREE.CylinderGeometry(140, 660, 540, 22, 4), vMat);
+  vPeak.position.set(340, 270, -120); volcanoIsland.add(vPeak);
+  const lavaPool = new THREE.Mesh(new THREE.CircleGeometry(128, 22), new THREE.MeshBasicMaterial({ color: 0xf97316 }));
+  lavaPool.rotation.x = -Math.PI / 2; lavaPool.position.set(340, 540.5, -120); volcanoIsland.add(lavaPool);
   scene.add(volcanoIsland);
-  landingZones.push({ id: 'volcano', name: 'Volcano Ridge', x: 1810, y: 6.2, z: 1200, halfW: 24, halfL: 200, isWater: false });
+  landingZones.push({ id: 'volcano', name: 'Volcano Ridge', x: 6380, y: 6.2, z: 4600, halfW: 30, halfL: 440, isWater: false });
+  regMapIsland('Volcano', 6800, 4600, 1600, '#f97316');
 
-  // Aircraft Carrier patrolling the giant ocean channel
+  // --- 6. GLACIER PEAK (arctic snow mega-island!) ---
+  const glacierIsland = new THREE.Group(); glacierIsland.position.set(-10500, 0, -1000);
+  const gBase = createOrganicIsland(1600, 6.0, 36, new THREE.MeshStandardMaterial({ color: 0xdbeafe, roughness: 0.78 }), 0.22);
+  gBase.position.y = 2.2; glacierIsland.add(gBase);
+  const gRwy = new THREE.Mesh(new THREE.BoxGeometry(30, 0.5, 900), new THREE.MeshStandardMaterial({ map: runwayPBR.map, bumpMap: runwayPBR.bumpMap, bumpScale: 0.2, roughness: 0.85 }));
+  gRwy.position.set(0, 5.45, 0); glacierIsland.add(gRwy);
+  addMountainPeak(glacierIsland, -560, 5.2, -320, 440, 480, true, _snowMat);
+  addMountainPeak(glacierIsland, 580, 5.2, 260, 390, 380, true, _snowMat);
+  scene.add(glacierIsland);
+  landingZones.push({ id: 'glacier', name: 'Glacier Peak', x: -10500, y: 5.7, z: -1000, halfW: 30, halfL: 470, isWater: false });
+  regMapIsland('Glacier', -10500, -1000, 1550, '#e0f2fe');
+
+  // --- 7. RED DESERT MESA (terracotta canyon continent!) ---
+  const desertIsland = new THREE.Group(); desertIsland.position.set(11200, 0, -3400);
+  const dMat = new THREE.MeshStandardMaterial({ color: 0xc26d3a, roughness: 0.94 });
+  const dSand = createOrganicIsland(1700, 6.0, 36, new THREE.MeshStandardMaterial({ color: 0xe6a15c, roughness: 0.95 }), 0.21);
+  dSand.position.y = 2.2; desertIsland.add(dSand);
+  const dRwy = new THREE.Mesh(new THREE.BoxGeometry(30, 0.5, 980), new THREE.MeshStandardMaterial({ map: runwayPBR.map, bumpMap: runwayPBR.bumpMap, bumpScale: 0.2, roughness: 0.85 }));
+  dRwy.position.set(0, 5.45, 0); desertIsland.add(dRwy);
+  [[-640, -280, 290, 240], [620, 320, 330, 280], [500, -520, 260, 210]].forEach(([mx, mz, mr, mh]) => {
+    const mesa = new THREE.Mesh(new THREE.CylinderGeometry(mr * 0.72, mr, mh, 12), dMat);
+    mesa.position.set(mx, mh * 0.5 + 3, mz); desertIsland.add(mesa);
+  });
+  scene.add(desertIsland);
+  landingZones.push({ id: 'desert', name: 'Red Desert Mesa', x: 11200, y: 5.7, z: -3400, halfW: 30, halfL: 510, isWater: false });
+  regMapIsland('Desert', 11200, -3400, 1650, '#fb923c');
+
+  // --- 8. HORIZON ARCHIPELAGO (far-north mega continent!) ---
+  const horizonIsland = new THREE.Group(); horizonIsland.position.set(1800, 0, -16500);
+  const hzSand = createOrganicIsland(1900, 4.0, 40, new THREE.MeshStandardMaterial({ map: sandPBR.map, bumpMap: sandPBR.bumpMap, bumpScale: 0.4, roughness: 0.95 }), 0.2);
+  hzSand.position.y = 0.2; horizonIsland.add(hzSand);
+  const hzGrass = createOrganicIsland(1720, 6.0, 40, new THREE.MeshStandardMaterial({ map: grassPBR.map, bumpMap: grassPBR.bumpMap, bumpScale: 0.4, roughness: 0.9 }), 0.2);
+  hzGrass.position.y = 2.8; horizonIsland.add(hzGrass);
+  const hzRwy = new THREE.Mesh(new THREE.BoxGeometry(34, 0.5, 1100), new THREE.MeshStandardMaterial({ map: runwayPBR.map, bumpMap: runwayPBR.bumpMap, bumpScale: 0.2, roughness: 0.85 }));
+  hzRwy.position.set(0, 5.95, 0); horizonIsland.add(hzRwy);
+  addMountainPeak(horizonIsland, -720, 5.8, -420, 450, 490, true);
+  addMountainPeak(horizonIsland, 760, 5.8, -320, 420, 410, true);
+  addCoastalTown(horizonIsland, -260, 5.8, 120, 30, 180, 360);
+  const hzTrees = [];
+  for (let i = 0; i < 340; i++) {
+    const a = Math.random() * Math.PI * 2, r = 160 + Math.random() * 1360;
+    const tx = Math.cos(a) * r, tz = Math.sin(a) * r;
+    if (Math.abs(tx) < 85 && Math.abs(tz) < 600) continue;
+    hzTrees.push([tx, tz, 1.1 + Math.random() * 1.3]);
+  }
+  addForestInstanced(horizonIsland, 5.8, hzTrees);
+  scene.add(horizonIsland);
+  landingZones.push({ id: 'horizon', name: 'Horizon Archipelago', x: 1800, y: 6.2, z: -16500, halfW: 34, halfL: 580, isWater: false });
+  regMapIsland('Horizon', 1800, -16500, 1850, '#10b981');
+
+  // Aircraft Carrier patrolling the giant central ocean channel
   const carrier = new THREE.Group();
-  const cHull = new THREE.Mesh(new THREE.BoxGeometry(30, 9.5, 130), new THREE.MeshStandardMaterial({ color: 0x475569, roughness: 0.58, metalness: 0.45 }));
+  const cHull = new THREE.Mesh(new THREE.BoxGeometry(34, 10, 150), new THREE.MeshStandardMaterial({ color: 0x475569, roughness: 0.58, metalness: 0.45 }));
   cHull.position.y = 4.2; carrier.add(cHull);
-  const cDeck = new THREE.Mesh(new THREE.BoxGeometry(36, 1, 138), new THREE.MeshStandardMaterial({ map: carrierDeckTex, roughness: 0.82 }));
+  const cDeck = new THREE.Mesh(new THREE.BoxGeometry(40, 1, 160), new THREE.MeshStandardMaterial({ map: carrierDeckTex, roughness: 0.82 }));
   cDeck.position.y = 8.6; carrier.add(cDeck);
-  const cTow = new THREE.Mesh(new THREE.BoxGeometry(7, 17, 20), new THREE.MeshStandardMaterial({ color: 0x64748b }));
-  cTow.position.set(13.5, 16.5, -10); carrier.add(cTow);
-  carrier.position.set(-680, 0, -1650); scene.add(carrier);
-  const carrierZone = { id: 'carrier', name: 'Aircraft Carrier', x: -680, y: 9.1, z: -1650, halfW: 22, halfL: 72, isWater: false };
+  const cTow = new THREE.Mesh(new THREE.BoxGeometry(8, 19, 24), new THREE.MeshStandardMaterial({ color: 0x64748b }));
+  cTow.position.set(15, 17.5, -10); carrier.add(cTow);
+  carrier.position.set(-2400, 0, -4800); scene.add(carrier);
+  const carrierZone = { id: 'carrier', name: 'Aircraft Carrier', x: -2400, y: 9.1, z: -4800, halfW: 24, halfL: 84, isWater: false };
   landingZones.push(carrierZone);
 
-  // Sky Rings stretching out along the main northern departure route!
+  // Sky Rings stretching out along the giant Home Island departure corridor!
   const skyRings = [];
-  [[0, 42, -320], [0, 58, -560], [180, 74, -840], [420, 88, -1180], [260, 70, -1520]].forEach(([x,y,z]) => {
-    const r = new THREE.Mesh(new THREE.TorusGeometry(16, 1.4, 12, 32), new THREE.MeshStandardMaterial({ color: 0xfbbf24, emissive: 0xb45309, metalness: 0.6, roughness: 0.25 }));
+  [[0, 50, -420], [0, 72, -840], [180, 95, -1320], [460, 120, -1900], [320, 100, -2500]].forEach(([x,y,z]) => {
+    const r = new THREE.Mesh(new THREE.TorusGeometry(22, 1.8, 12, 32), new THREE.MeshStandardMaterial({ color: 0xfbbf24, emissive: 0xb45309, metalness: 0.6, roughness: 0.25 }));
     r.position.set(x,y,z); scene.add(r); skyRings.push({ mesh: r, passed: false });
   });
 
-  // Tall glowing golden beacon visible across the huge archipelago
-  const waypointMesh = new THREE.Mesh(new THREE.CylinderGeometry(5.5, 5.5, 480, 12), new THREE.MeshBasicMaterial({ color: 0xfbbf24, transparent: true, opacity: 0.28 }));
+  // Colossal glowing golden beacon visible from 15,000+ units away!
+  const waypointMesh = new THREE.Mesh(new THREE.CylinderGeometry(16, 16, 1600, 12), new THREE.MeshBasicMaterial({ color: 0xfbbf24, transparent: true, opacity: 0.28 }));
   waypointMesh.visible = false; scene.add(waypointMesh);
 
   // =========================
@@ -2464,16 +2529,16 @@ import { TransformControls } from 'three/addons/controls/TransformControls.js';
       skyUniforms.uTopColor.value.setHex(0x1d4ed8); skyUniforms.uHorizonColor.value.setHex(0xbae6fd);
       skyUniforms.uSunDir.value.set(0.45,0.55,-0.7).normalize(); skyUniforms.uSunGlow.value = 1.0;
       sunLight.color.setHex(0xfffbeb); sunLight.intensity = 2.2; hemiLight.intensity = 0.72;
-      oceanMat.color.setHex(0x065f8d); scene.fog = new THREE.FogExp2(0xbae6fd, 0.00014); rainPoints.visible = false; btn.textContent = '☀️ Sunshine';
+      oceanMat.color.setHex(0x065f8d); scene.fog = new THREE.FogExp2(0xbae6fd, 0.000045); rainPoints.visible = false; btn.textContent = '☀️ Sunshine';
     } else if (w === 'sunset') {
       skyUniforms.uTopColor.value.setHex(0x1e1b4b); skyUniforms.uHorizonColor.value.setHex(0xfb923c);
       skyUniforms.uSunDir.value.set(0.25,0.14,-0.96).normalize(); skyUniforms.uSunGlow.value = 1.4;
       sunLight.color.setHex(0xfbbf24); sunLight.intensity = 2.0; hemiLight.intensity = 0.6;
-      oceanMat.color.setHex(0x1e3a5f); scene.fog = new THREE.FogExp2(0xfb923c, 0.00019); rainPoints.visible = false; btn.textContent = '🌅 Sunset';
+      oceanMat.color.setHex(0x1e3a5f); scene.fog = new THREE.FogExp2(0xfb923c, 0.000065); rainPoints.visible = false; btn.textContent = '🌅 Sunset';
     } else {
       skyUniforms.uTopColor.value.setHex(0x0f172a); skyUniforms.uHorizonColor.value.setHex(0x475569);
       skyUniforms.uSunGlow.value = 0.15; sunLight.color.setHex(0x94a3b8); sunLight.intensity = 0.7; hemiLight.intensity = 0.45;
-      oceanMat.color.setHex(0x0f2537); scene.fog = new THREE.FogExp2(0x334155, 0.00028); rainPoints.visible = true; btn.textContent = '⛈️ Storm';
+      oceanMat.color.setHex(0x0f2537); scene.fog = new THREE.FogExp2(0x334155, 0.00010); rainPoints.visible = true; btn.textContent = '⛈️ Storm';
     }
     rebuildEnvMap();
   }
@@ -2486,8 +2551,8 @@ import { TransformControls } from 'three/addons/controls/TransformControls.js';
     requestAnimationFrame(animate);
     const dt = Math.min(clock.getDelta(), 0.05), t = clock.elapsedTime;
     oceanBump.offset.x += dt * 0.018; oceanBump.offset.y += dt * 0.011;
-    cloudSprites.forEach(c => { c.sprite.position.x += c.speed * dt; if (c.sprite.position.x > 6000) c.sprite.position.x = -6000; });
-    carrier.position.x = -680 + Math.sin(t*0.09)*220; carrier.position.z = -1650 + Math.cos(t*0.06)*160;
+    cloudSprites.forEach(c => { c.sprite.position.x += c.speed * dt; if (c.sprite.position.x > 22000) c.sprite.position.x = -22000; });
+    carrier.position.x = -2400 + Math.sin(t*0.07)*600; carrier.position.z = -4800 + Math.cos(t*0.05)*450;
     carrierZone.x = carrier.position.x; carrierZone.z = carrier.position.z;
     skyRings.forEach(r => { r.mesh.rotation.y += dt * 1.2; });
 
@@ -2495,7 +2560,7 @@ import { TransformControls } from 'three/addons/controls/TransformControls.js';
     for (let i = debris.length - 1; i >= 0; i--) {
       const d = debris[i]; d.vel.y -= 24*dt; d.mesh.position.addScaledVector(d.vel, dt);
       d.mesh.rotation.x += d.rot.x*dt; d.mesh.rotation.y += d.rot.y*dt; d.mesh.rotation.z += d.rot.z*dt;
-      const gY = (Math.hypot(d.mesh.position.x, d.mesh.position.z + 240) < 660) ? 5.05 : 0.4;
+      const gY = (Math.hypot(d.mesh.position.x, d.mesh.position.z + 650) < 1750) ? 5.05 : 0.4;
       if (d.mesh.position.y < gY) {
         if (Math.abs(d.vel.y) > 3.5 || Math.hypot(d.vel.x, d.vel.z) > 6) {
           spawnSparks(d.mesh.position, 4, d.vel);
@@ -2788,7 +2853,7 @@ import { TransformControls } from 'three/addons/controls/TransformControls.js';
 
     if (activeMission.id === 'sky_rings' || activeMission.id === 'freeroam') {
       skyRings.forEach(r => {
-        if (!r.passed && flight.pos.distanceTo(r.mesh.position) < 18) {
+        if (!r.passed && flight.pos.distanceTo(r.mesh.position) < 26) {
           r.passed = true; r.mesh.material.color.setHex(0x22c55e); flight.ringsPassed++;
           playTone(660 + flight.ringsPassed*60, 0.15, 'triangle', 0.18);
           showToast(`⭕ Ring ${flight.ringsPassed} / ${skyRings.length}!`);
@@ -2803,6 +2868,44 @@ import { TransformControls } from 'three/addons/controls/TransformControls.js';
     document.getElementById('hud-throttle').textContent = Math.round(flight.throttle * 100) + '%';
     document.getElementById('hud-fuel').textContent = Math.round(flight.fuel) + '%';
     document.getElementById('hud-hp').textContent = Math.round(flight.hp) + '%';
+    drawWorldRadar();
+  }
+
+  function drawWorldRadar() {
+    const cv = document.getElementById('hud-radar');
+    if (!cv || !flight.pos) return;
+    const ctx = cv.getContext('2d'), w = cv.width, h = cv.height, cx = w * 0.5, cy = h * 0.5;
+    const scale = (w * 0.46) / 18500; // Fits all 8 mega-islands cleanly!
+    ctx.clearRect(0, 0, w, h);
+    ctx.fillStyle = '#072238';
+    ctx.beginPath(); ctx.arc(cx, cy, w * 0.5, 0, Math.PI * 2); ctx.fill();
+    // Subtle radar range rings
+    ctx.strokeStyle = 'rgba(56,189,248,0.22)'; ctx.lineWidth = 1;
+    for (const r of [w * 0.16, w * 0.32, w * 0.46]) {
+      ctx.beginPath(); ctx.arc(cx, cy, r, 0, Math.PI * 2); ctx.stroke();
+    }
+    // Draw islands
+    for (const isl of worldMapIslands) {
+      const ix = cx + isl.x * scale;
+      const iz = cy + (isl.z + 4500) * scale;
+      const ir = Math.max(3.5, isl.r * scale);
+      ctx.fillStyle = isl.color;
+      ctx.beginPath(); ctx.arc(ix, iz, ir, 0, Math.PI * 2); ctx.fill();
+    }
+    // Draw moving aircraft carrier blip
+    ctx.fillStyle = '#f8fafc';
+    ctx.fillRect(cx + carrier.position.x * scale - 2, cy + (carrier.position.z + 4500) * scale - 2, 4, 4);
+    // Draw player plane arrow & heading
+    const px = cx + flight.pos.x * scale;
+    const pz = cy + (flight.pos.z + 4500) * scale;
+    const fwd = new THREE.Vector3(0, 0, -1).applyQuaternion(flight.quat);
+    const ang = Math.atan2(fwd.z, fwd.x);
+    ctx.save();
+    ctx.translate(Math.max(8, Math.min(w - 8, px)), Math.max(8, Math.min(h - 8, pz)));
+    ctx.rotate(ang);
+    ctx.fillStyle = '#facc15';
+    ctx.beginPath(); ctx.moveTo(6, 0); ctx.lineTo(-4, -3.5); ctx.lineTo(-2.5, 0); ctx.lineTo(-4, 3.5); ctx.closePath(); ctx.fill();
+    ctx.restore();
   }
 
   // =========================
@@ -2825,9 +2928,9 @@ import { TransformControls } from 'three/addons/controls/TransformControls.js';
   function updateMissionBanner() {
     document.getElementById('mission-banner').textContent = `${activeMission.title} — ${activeMission.desc}`;
     waypointMesh.visible = false;
-    if (activeMission.id === 'cliff_hop') { waypointMesh.position.set(1750, 220, -2200); waypointMesh.visible = true; }
-    else if (activeMission.id === 'lagoon_water') { waypointMesh.position.set(-2100, 220, -1850); waypointMesh.visible = true; }
-    else if (activeMission.id === 'carrier_land') { waypointMesh.position.set(carrier.position.x, 220, carrier.position.z); waypointMesh.visible = true; }
+    if (activeMission.id === 'cliff_hop') { waypointMesh.position.set(5800, 650, -7200); waypointMesh.visible = true; }
+    else if (activeMission.id === 'lagoon_water') { waypointMesh.position.set(-7200, 650, -5600); waypointMesh.visible = true; }
+    else if (activeMission.id === 'carrier_land') { waypointMesh.position.set(carrier.position.x, 650, carrier.position.z); waypointMesh.visible = true; }
   }
   function updateControlsHint() {
     document.getElementById('controls-text').innerHTML = save.settings.controls === 'arcade'
