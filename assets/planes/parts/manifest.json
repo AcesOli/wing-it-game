@@ -12,8 +12,9 @@
         1.7829,
         4.5296
       ],
-      "tris": 3420,
-      "bytes": 214976
+      "tris": 3671,
+      "chunks": 4,
+      "bytes": 234188
     },
     "fuselage": {
       "file": "assets/planes/parts/a320/fuselage.glb",
@@ -27,8 +28,9 @@
         1.9346,
         7.6032
       ],
-      "tris": 7988,
-      "bytes": 386868
+      "tris": 9386,
+      "chunks": 12,
+      "bytes": 464460
     },
     "tailcone": {
       "file": "assets/planes/parts/a320/tailcone.glb",
@@ -42,8 +44,9 @@
         1.5822,
         4.0443
       ],
-      "tris": 826,
-      "bytes": 111672
+      "tris": 986,
+      "chunks": 4,
+      "bytes": 120640
     },
     "wing_l": {
       "file": "assets/planes/parts/a320/wing_l.glb",
@@ -57,8 +60,9 @@
         0.8507,
         4.0107
       ],
-      "tris": 1585,
-      "bytes": 246268
+      "tris": 2855,
+      "chunks": 10,
+      "bytes": 343576
     },
     "wing_r": {
       "file": "assets/planes/parts/a320/wing_r.glb",
@@ -72,8 +76,9 @@
         0.8507,
         4.0107
       ],
-      "tris": 1590,
-      "bytes": 247288
+      "tris": 2858,
+      "chunks": 10,
+      "bytes": 344484
     },
     "engine_l": {
       "file": "assets/planes/parts/a320/engine_l.glb",
@@ -87,8 +92,9 @@
         1.3515,
         3.2872
       ],
-      "tris": 3430,
-      "bytes": 486004
+      "tris": 3730,
+      "chunks": 2,
+      "bytes": 507760
     },
     "engine_r": {
       "file": "assets/planes/parts/a320/engine_r.glb",
@@ -102,8 +108,9 @@
         1.3644,
         3.2872
       ],
-      "tris": 3430,
-      "bytes": 486352
+      "tris": 3730,
+      "chunks": 2,
+      "bytes": 508432
     },
     "tail_v": {
       "file": "assets/planes/parts/a320/tail_v.glb",
@@ -117,8 +124,9 @@
         2.8889,
         3.5719
       ],
-      "tris": 181,
-      "bytes": 96940
+      "tris": 381,
+      "chunks": 4,
+      "bytes": 108216
     },
     "tail_h": {
       "file": "assets/planes/parts/a320/tail_h.glb",
@@ -132,8 +140,9 @@
         0.3992,
         2.0874
       ],
-      "tris": 734,
-      "bytes": 118284
+      "tris": 1294,
+      "chunks": 8,
+      "bytes": 151928
     }
   },
   "b747": {
@@ -149,8 +158,9 @@
         2.5678,
         5.3578
       ],
-      "tris": 2015,
-      "bytes": 504616
+      "tris": 2305,
+      "chunks": 4,
+      "bytes": 529760
     },
     "fuselage": {
       "file": "assets/planes/parts/b747/fuselage.glb",
@@ -164,8 +174,9 @@
         2.4735,
         10.7156
       ],
-      "tris": 920,
-      "bytes": 366852
+      "tris": 1636,
+      "chunks": 12,
+      "bytes": 414044
     },
     "tailcone": {
       "file": "assets/planes/parts/b747/tailcone.glb",
@@ -179,8 +190,9 @@
         1.6857,
         4.5335
       ],
-      "tris": 416,
-      "bytes": 267320
+      "tris": 544,
+      "chunks": 4,
+      "bytes": 275176
     },
     "wing_l": {
       "file": "assets/planes/parts/b747/wing_l.glb",
@@ -194,8 +206,9 @@
         1.6929,
         9.7335
       ],
-      "tris": 1040,
-      "bytes": 541800
+      "tris": 1688,
+      "chunks": 10,
+      "bytes": 598336
     },
     "wing_r": {
       "file": "assets/planes/parts/b747/wing_r.glb",
@@ -209,8 +222,9 @@
         1.6928,
         9.7129
       ],
-      "tris": 1035,
-      "bytes": 541348
+      "tris": 1682,
+      "chunks": 10,
+      "bytes": 597844
     },
     "engine_l": {
       "file": "assets/planes/parts/b747/engine_l.glb",
@@ -225,7 +239,8 @@
         12.1564
       ],
       "tris": 4756,
-      "bytes": 574176
+      "chunks": 2,
+      "bytes": 574416
     },
     "engine_r": {
       "file": "assets/planes/parts/b747/engine_r.glb",
@@ -240,7 +255,8 @@
         13.4664
       ],
       "tris": 5652,
-      "bytes": 599456
+      "chunks": 2,
+      "bytes": 599720
     },
     "tail_v": {
       "file": "assets/planes/parts/b747/tail_v.glb",
@@ -254,8 +270,9 @@
         3.1606,
         5.4535
       ],
-      "tris": 67,
-      "bytes": 260020
+      "tris": 153,
+      "chunks": 4,
+      "bytes": 267004
     },
     "tail_h": {
       "file": "assets/planes/parts/b747/tail_h.glb",
@@ -269,8 +286,9 @@
         0.6654,
         3.3936
       ],
-      "tris": 136,
-      "bytes": 77828
+      "tris": 308,
+      "chunks": 8,
+      "bytes": 92560
     }
   },
   "crj9": {
@@ -286,8 +304,9 @@
         1.778,
         4.636
       ],
-      "tris": 4081,
-      "bytes": 288264
+      "tris": 4440,
+      "chunks": 4,
+      "bytes": 314504
     },
     "fuselage": {
       "file": "assets/planes/parts/crj9/fuselage.glb",
@@ -301,8 +320,9 @@
         1.8252,
         8.9154
       ],
-      "tris": 2994,
-      "bytes": 272464
+      "tris": 3996,
+      "chunks": 12,
+      "bytes": 337116
     },
     "tailcone": {
       "file": "assets/planes/parts/crj9/tailcone.glb",
@@ -316,8 +336,9 @@
         1.4155,
         4.2794
       ],
-      "tris": 774,
-      "bytes": 223180
+      "tris": 946,
+      "chunks": 4,
+      "bytes": 234364
     },
     "wing_l": {
       "file": "assets/planes/parts/crj9/wing_l.glb",
@@ -331,8 +352,9 @@
         1.0295,
         4.3524
       ],
-      "tris": 1964,
-      "bytes": 253308
+      "tris": 2924,
+      "chunks": 10,
+      "bytes": 307456
     },
     "wing_r": {
       "file": "assets/planes/parts/crj9/wing_r.glb",
@@ -346,8 +368,9 @@
         1.0295,
         4.3524
       ],
-      "tris": 1963,
-      "bytes": 253300
+      "tris": 2923,
+      "chunks": 10,
+      "bytes": 307440
     },
     "engine_l": {
       "file": "assets/planes/parts/crj9/engine_l.glb",
@@ -361,8 +384,9 @@
         0.8001,
         2.0574
       ],
-      "tris": 1130,
-      "bytes": 244400
+      "tris": 1242,
+      "chunks": 2,
+      "bytes": 252196
     },
     "engine_r": {
       "file": "assets/planes/parts/crj9/engine_r.glb",
@@ -377,7 +401,8 @@
         15.3402
       ],
       "tris": 1166,
-      "bytes": 247896
+      "chunks": 2,
+      "bytes": 246396
     },
     "tail_v": {
       "file": "assets/planes/parts/crj9/tail_v.glb",
@@ -391,8 +416,9 @@
         1.9085,
         3.5698
       ],
-      "tris": 609,
-      "bytes": 181400
+      "tris": 861,
+      "chunks": 4,
+      "bytes": 197092
     },
     "tail_h": {
       "file": "assets/planes/parts/crj9/tail_h.glb",
@@ -406,8 +432,9 @@
         0.2489,
         2.0478
       ],
-      "tris": 498,
-      "bytes": 173636
+      "tris": 962,
+      "chunks": 8,
+      "bytes": 199140
     }
   },
   "c182": {
@@ -423,8 +450,9 @@
         1.5309,
         2.4389
       ],
-      "tris": 8409,
-      "bytes": 4177452
+      "tris": 8903,
+      "chunks": 4,
+      "bytes": 322296
     },
     "fuselage": {
       "file": "assets/planes/parts/c182/fuselage.glb",
@@ -438,8 +466,9 @@
         1.1244,
         2.3106
       ],
-      "tris": 1806,
-      "bytes": 3975232
+      "tris": 3180,
+      "chunks": 12,
+      "bytes": 164960
     },
     "tailcone": {
       "file": "assets/planes/parts/c182/tailcone.glb",
@@ -453,8 +482,9 @@
         1.7539,
         1.6687
       ],
-      "tris": 1704,
-      "bytes": 3963464
+      "tris": 2383,
+      "chunks": 4,
+      "bytes": 110440
     },
     "wing_l": {
       "file": "assets/planes/parts/c182/wing_l.glb",
@@ -468,8 +498,9 @@
         1.3206,
         2.2174
       ],
-      "tris": 2740,
-      "bytes": 4017928
+      "tris": 3720,
+      "chunks": 10,
+      "bytes": 182064
     },
     "wing_r": {
       "file": "assets/planes/parts/c182/wing_r.glb",
@@ -483,8 +514,9 @@
         1.3206,
         2.2174
       ],
-      "tris": 2366,
-      "bytes": 4006568
+      "tris": 3326,
+      "chunks": 10,
+      "bytes": 168740
     },
     "engine": {
       "file": "assets/planes/parts/c182/engine.glb",
@@ -499,7 +531,8 @@
         0.4034
       ],
       "tris": 1299,
-      "bytes": 3948504
+      "chunks": 1,
+      "bytes": 64236
     },
     "tail_v": {
       "file": "assets/planes/parts/c182/tail_v.glb",
@@ -513,8 +546,9 @@
         1.2728,
         1.0015
       ],
-      "tris": 1184,
-      "bytes": 3956116
+      "tris": 1354,
+      "chunks": 4,
+      "bytes": 81500
     },
     "tail_h": {
       "file": "assets/planes/parts/c182/tail_h.glb",
@@ -528,8 +562,9 @@
         0.09,
         0.9744
       ],
-      "tris": 1723,
-      "bytes": 3983636
+      "tris": 2089,
+      "chunks": 8,
+      "bytes": 123480
     },
     "gear": {
       "file": "assets/planes/parts/c182/gear.glb",
@@ -543,8 +578,9 @@
         0.6311,
         2.0299
       ],
-      "tris": 8316,
-      "bytes": 4149540
+      "tris": 8420,
+      "chunks": 3,
+      "bytes": 271408
     }
   }
 }
