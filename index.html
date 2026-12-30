@@ -255,6 +255,7 @@
 
     <div class="preset-row" id="preset-row">
       <button class="preset-btn" data-preset="a320">Airbus A320</button>
+      <button class="preset-btn" data-preset="a320_glb" style="border-color:rgba(56,189,248,0.65);color:#bae6fd;">Real A320 (.glb)</button>
       <button class="preset-btn" data-preset="b747">Boeing 747</button>
       <button class="preset-btn" data-preset="md80">MD-80</button>
       <button class="preset-btn" data-preset="c172">Cessna 172</button>
@@ -885,6 +886,7 @@ import { TransformControls } from 'three/addons/controls/TransformControls.js';
 
   const DEFAULT_SAVE = {
     cash: 500, xp: 0, rep: 50,
+    modelSkin: null,
     parts: PRESETS.a320.map(d => makePartInstance(d)),
     settings: { controls: 'arcade', crash: 'goofy', weather: 'sunshine', sound: 'on' }
   };
@@ -1989,17 +1991,110 @@ import { TransformControls } from 'three/addons/controls/TransformControls.js';
     return 12;
   }
 
+  const realModelCache = {};
+  const realModelLoading = {};
+  let glbSpinners = [];
+
+  function enhanceA320Materials(root) {
+    root.traverse(obj => {
+      if (!obj.isMesh) return;
+      obj.castShadow = true;
+      obj.receiveShadow = true;
+    });
+  }
+
+  function ensureRealModel(key, url, onReady) {
+    if (realModelCache[key]) { onReady(realModelCache[key]); return; }
+    if (realModelLoading[key]) return;
+    if (location.protocol === 'file:') {
+      showToast('Real A320 (.glb) needs a local HTTP server or GitHub Pages — showing procedural A320.');
+      save.modelSkin = null;
+      persistSave();
+      rebuildPlane();
+      return;
+    }
+    realModelLoading[key] = true;
+    showToast('Loading airbus_a320-200_v2.glb (14.7 MB)...');
+    const loader = new GLTFLoader();
+    loader.load(url, gltf => {
+      realModelLoading[key] = false;
+      realModelCache[key] = gltf.scene;
+      showToast('Loaded Airbus A320-200 V2! Click Launch to fly.');
+      if (save.modelSkin === key) rebuildPlane();
+    }, undefined, err => {
+      realModelLoading[key] = false;
+      console.error('Failed to load GLB model:', err);
+      showToast('Could not load airbus_a320-200_v2.glb — falling back to procedural A320.');
+      save.modelSkin = null;
+      persistSave();
+      rebuildPlane();
+    });
+  }
+
+  function mountRealA320IntoPlaneGroup(template) {
+    const clone = template.clone(true);
+    enhanceA320Materials(clone);
+    // airbus_a320-200_v2.glb has wingspan along X, height along Y, tail toward -Z, nose toward +Z.
+    // Rotate 180° around Y so nose points -Z (Wing It! forward axis).
+    clone.rotation.y = Math.PI;
+    clone.updateMatrixWorld(true);
+    const rawBox = new THREE.Box3().setFromObject(clone);
+    const rawSize = rawBox.getSize(new THREE.Vector3());
+    const targetSpan = 14.6; // Match Wing It! A320 scale
+    const s = targetSpan / Math.max(0.01, rawSize.x);
+    clone.scale.setScalar(s);
+    clone.updateMatrixWorld(true);
+    const scaledBox = new THREE.Box3().setFromObject(clone);
+    const center = scaledBox.getCenter(new THREE.Vector3());
+    clone.position.set(-center.x, -center.y, -center.z);
+
+    const wrapper = new THREE.Group();
+    wrapper.add(clone);
+    planeGroup.add(wrapper);
+
+    clone.traverse(obj => {
+      if (obj.isMesh && obj.visible) {
+        obj.userData.isRealA320 = true;
+        planeMeshes.push(obj);
+      }
+    });
+
+    planeChunks.push({
+      uid: -1,
+      side: 1,
+      category: 'fuselage',
+      name: 'Airbus A320-200 V2 (.glb)',
+      mesh: wrapper,
+      parentUid: null,
+      jointLocal: new THREE.Vector3(0, 0, 0),
+      maxForce: getJointStrength('fuselage'),
+      isFuelTank: false,
+      thrustVal: 0,
+      liftVal: 0,
+      broken: false
+    });
+  }
+
   function rebuildPlane() {
     transformControls.detach();
     activePrimaryMesh = null;
     activeMirrorMesh = null;
     while (planeGroup.children.length) planeGroup.remove(planeGroup.children[0]);
     planeMeshes = []; propGroups = []; boostFlames = [];
-    planeChunks = []; fireAnchors = [];
+    planeChunks = []; fireAnchors = []; glbSpinners = [];
     animSurfaces = { ailerons: [], elevators: [], rudders: [], noseGears: [], wingTips: [], gearRetract: [] };
 
+    if (save.modelSkin === 'a320_glb') {
+      if (realModelCache['a320_glb']) {
+        mountRealA320IntoPlaneGroup(realModelCache['a320_glb']);
+      } else {
+        ensureRealModel('a320_glb', './assets/planes/airbus_a320-200_v2.glb', () => rebuildPlane());
+      }
+    }
+
+    const useRealSkin = (save.modelSkin === 'a320_glb' && !!realModelCache['a320_glb']);
     const built = [];
-    for (const p of save.parts) {
+    for (const p of (useRealSkin ? [] : save.parts)) {
       const isSel = (p.uid === selectedUid && mode === 'hangar');
       const sides = p.mirror ? [-1, 1] : [1];
       for (const s of sides) {
@@ -2267,8 +2362,9 @@ import { TransformControls } from 'three/addons/controls/TransformControls.js';
     btn.onclick = () => {
       initAudio();
       const key = btn.dataset.preset;
-      if (key === 'clear') save.parts = [];
-      else save.parts = PRESETS[key].map(d => makePartInstance(d));
+      if (key === 'clear') { save.modelSkin = null; save.parts = []; }
+      else if (key === 'a320_glb') { save.modelSkin = 'a320_glb'; save.parts = PRESETS.a320.map(d => makePartInstance(d)); }
+      else { save.modelSkin = null; save.parts = PRESETS[key].map(d => makePartInstance(d)); }
       selectedUid = null; persistSave(); rebuildPlane(); renderPlacedList(); renderInspector();
       showToast(key === 'clear' ? 'Cleared plane!' : `Loaded ${btn.textContent} preset!`);
     };
@@ -2626,6 +2722,7 @@ import { TransformControls } from 'three/addons/controls/TransformControls.js';
       camera.position.set(cx, hangarPlaneY + 0.5 + cy, 43.5 + cz);
       camera.lookAt(0, hangarPlaneY, 43.5);
       propGroups.forEach(pg => { pg.rotation.z += dt * 7; });
+      glbSpinners.forEach(sp => { sp.rotation.x += dt * 7; });
       renderer.render(scene, camera);
       return;
     }
@@ -2663,6 +2760,7 @@ import { TransformControls } from 'three/addons/controls/TransformControls.js';
     if (flight.throttle > 0.05 || flight.boosting) flight.fuel = Math.max(0, flight.fuel - (flight.throttle*0.8 + (flight.boosting?6:0))*dt);
     const effThrottle = flight.fuel > 0 ? flight.throttle : 0;
     propGroups.forEach(pg => { pg.rotation.z += dt * (8 + effThrottle * 48); });
+    glbSpinners.forEach(sp => { sp.rotation.x += dt * (8 + effThrottle * 48); });
     if (engineOsc && engineGain && save.settings.sound === 'on') {
       engineOsc.frequency.value = 55 + effThrottle*110 + (flight.boosting?80:0);
       engineGain.gain.value = 0.04 + effThrottle*0.07;

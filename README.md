@@ -16,6 +16,9 @@ This repo includes real CC0 photoscanned `.gltf` models with 1k PBR maps (`diff`
 - `assets/wooden_crate_02/` — supply crates near the hangar & used for cargo drops (`G`)
 - `assets/rock_face_01/` — rock cliff faces flanking the islands
 
+## 3D Aircraft Model (CC-BY-4.0)
+- `assets/planes/airbus_a320-200_v2.glb` — **Airbus A320-200 V2** by [Dlourine](https://sketchfab.com/fDlruosne) on [Sketchfab](https://sketchfab.com/3d-models/airbus-a320-200-v2-c078f9af15884a6b820c7e778831b110), licensed under **CC-BY-4.0**.
+
 ## How to Play
 1. **GitHub Pages (Recommended for photoscanned assets)**: In this repo's **Settings → Pages**, set Source to **Deploy from a branch** → `main` / `/ (root)` to get a live playable URL.
 2. **Locally**: Double-click `index.html` to play immediately with procedural fallbacks (browsers block local `.gltf` fetches over `file://`), or serve the folder locally with `python3 -m http.server 8000` and open `http://localhost:8000` to see the photoscanned `.gltf` assets.
