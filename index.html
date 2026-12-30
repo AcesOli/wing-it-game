@@ -254,9 +254,12 @@
     <h2>🔧 Modular Builder <span id="part-count" style="font-size:11px;color:var(--muted);">0 parts</span></h2>
 
     <div class="preset-row" id="preset-row">
-      <button class="preset-btn" data-preset="a320">Airbus A320</button>
-      <button class="preset-btn" data-preset="a320_glb" style="border-color:rgba(56,189,248,0.65);color:#bae6fd;">Real A320 (.glb)</button>
-      <button class="preset-btn" data-preset="b747">Boeing 747</button>
+      <button class="preset-btn" data-preset="real_a320" style="border-color:rgba(56,189,248,0.65);color:#bae6fd;">A320 (3D)</button>
+      <button class="preset-btn" data-preset="real_b747" style="border-color:rgba(56,189,248,0.65);color:#bae6fd;">B747 (3D)</button>
+      <button class="preset-btn" data-preset="real_crj9" style="border-color:rgba(56,189,248,0.65);color:#bae6fd;">CRJ9 (3D)</button>
+      <button class="preset-btn" data-preset="real_c182" style="border-color:rgba(56,189,248,0.65);color:#bae6fd;">C182 (3D)</button>
+      <button class="preset-btn" data-preset="a320">Classic A320</button>
+      <button class="preset-btn" data-preset="b747">Classic 747</button>
       <button class="preset-btn" data-preset="md80">MD-80</button>
       <button class="preset-btn" data-preset="c172">Cessna 172</button>
       <button class="preset-btn danger" data-preset="clear">Clear</button>
@@ -755,6 +758,10 @@ import { TransformControls } from 'three/addons/controls/TransformControls.js';
   const CATALOG = {
     cockpit: [
       { type: 'cockpit_a320', name: 'Airbus A320', desc: '3.95m dia · 6-pane flat brow', w: 4, color: 0xe8edf3, r: 0.99, len: 2.5, style: 'a320' },
+      { type: 'glb_a320_cockpit', name: 'A320 Nose (3D)', desc: 'Blender-separated GLB', w: 4, glbPath: './assets/planes/parts/a320/cockpit.glb' },
+      { type: 'glb_b747_cockpit', name: 'B747 Nose (3D)', desc: 'Blender-separated GLB', w: 7, glbPath: './assets/planes/parts/b747/cockpit.glb' },
+      { type: 'glb_crj9_cockpit', name: 'CRJ9 Nose (3D)', desc: 'Blender-separated GLB', w: 3.5, glbPath: './assets/planes/parts/crj9/cockpit.glb' },
+      { type: 'glb_c182_cockpit', name: 'C182 Nose (3D)', desc: 'Blender-separated GLB', w: 1.5, glbPath: './assets/planes/parts/c182/cockpit.glb' },
       { type: 'cockpit_a350', name: 'Airbus A350', desc: '5.96m dia · black mask 6-pane', w: 6, color: 0xf1f5f9, r: 1.49, len: 3.3, style: 'a350' },
       { type: 'cockpit_b737', name: 'Boeing 737', desc: '3.76m dia · 6-pane + eyebrows', w: 4, color: 0xe2e8f0, r: 0.94, len: 2.4, style: 'b737' },
       { type: 'cockpit_b747', name: 'Boeing 747', desc: '6.50m dia · upper-deck hump', w: 8, color: 0xf8fafc, r: 1.62, len: 4.0, style: 'b747' },
@@ -765,6 +772,14 @@ import { TransformControls } from 'three/addons/controls/TransformControls.js';
       { type: 'cockpit_c208', name: 'Cessna 208', desc: '1.68m dia · bush turboprop', w: 2, color: 0xfef3c7, r: 0.46, len: 1.35, style: 'c208' }
     ],
     fuselage: [
+      { type: 'glb_a320_fuselage', name: 'A320 Cabin (3D)', desc: 'Blender-separated GLB', w: 4, glbPath: './assets/planes/parts/a320/fuselage.glb' },
+      { type: 'glb_a320_tailcone', name: 'A320 Tailcone (3D)', desc: 'Blender-separated GLB', w: 2, glbPath: './assets/planes/parts/a320/tailcone.glb' },
+      { type: 'glb_b747_fuselage', name: 'B747 Cabin (3D)', desc: 'Blender-separated GLB', w: 7, glbPath: './assets/planes/parts/b747/fuselage.glb' },
+      { type: 'glb_b747_tailcone', name: 'B747 Tailcone (3D)', desc: 'Blender-separated GLB', w: 3, glbPath: './assets/planes/parts/b747/tailcone.glb' },
+      { type: 'glb_crj9_fuselage', name: 'CRJ9 Cabin (3D)', desc: 'Blender-separated GLB', w: 3.5, glbPath: './assets/planes/parts/crj9/fuselage.glb' },
+      { type: 'glb_crj9_tailcone', name: 'CRJ9 Tailcone (3D)', desc: 'Blender-separated GLB', w: 1.8, glbPath: './assets/planes/parts/crj9/tailcone.glb' },
+      { type: 'glb_c182_fuselage', name: 'C182 Cabin (3D)', desc: 'Blender-separated GLB', w: 1.5, glbPath: './assets/planes/parts/c182/fuselage.glb' },
+      { type: 'glb_c182_tailcone', name: 'C182 Tailcone (3D)', desc: 'Blender-separated GLB', w: 1.0, glbPath: './assets/planes/parts/c182/tailcone.glb' },
       { type: 'fuse_pax', name: 'Cabin Segment', desc: '3.95m narrowbody · tiled windows', w: 4, color: 0xe8edf3, r: 0.99, len: 3.0, windows: true },
       { type: 'fuse_cargo', name: 'Cargo Segment', desc: '3.95m windowless cargo hull', w: 5, color: 0xf59e0b, r: 0.99, len: 3.0, windows: false },
       { type: 'fuse_wide', name: 'Widebody Hull', desc: '6.0m widebody · tiled windows', w: 7, color: 0xf1f5f9, r: 1.50, len: 3.6, windows: true },
@@ -773,25 +788,49 @@ import { TransformControls } from 'three/addons/controls/TransformControls.js';
       { type: 'tailcone_slim', name: 'Tail Cone (Slim)', desc: 'Sharp aerodynamic taper', w: 1.5, color: 0xf1f5f9, r: 0.84, len: 2.5, apu: false, shape: 'conical' }
     ],
     wings: [
+      { type: 'glb_a320_wing_l', name: 'A320 Wing L (3D)', desc: 'Blender-separated GLB', w: 3, lift: 1.25, glbPath: './assets/planes/parts/a320/wing_l.glb' },
+      { type: 'glb_a320_wing_r', name: 'A320 Wing R (3D)', desc: 'Blender-separated GLB', w: 3, lift: 1.25, glbPath: './assets/planes/parts/a320/wing_r.glb' },
+      { type: 'glb_b747_wing_l', name: 'B747 Wing L (3D)', desc: 'Blender-separated GLB', w: 4.5, lift: 1.65, glbPath: './assets/planes/parts/b747/wing_l.glb' },
+      { type: 'glb_b747_wing_r', name: 'B747 Wing R (3D)', desc: 'Blender-separated GLB', w: 4.5, lift: 1.65, glbPath: './assets/planes/parts/b747/wing_r.glb' },
+      { type: 'glb_crj9_wing_l', name: 'CRJ9 Wing L (3D)', desc: 'Blender-separated GLB', w: 2.5, lift: 1.15, glbPath: './assets/planes/parts/crj9/wing_l.glb' },
+      { type: 'glb_crj9_wing_r', name: 'CRJ9 Wing R (3D)', desc: 'Blender-separated GLB', w: 2.5, lift: 1.15, glbPath: './assets/planes/parts/crj9/wing_r.glb' },
+      { type: 'glb_c182_wing_l', name: 'C182 Wing L (3D)', desc: 'Blender-separated GLB', w: 1.2, lift: 1.15, glbPath: './assets/planes/parts/c182/wing_l.glb' },
+      { type: 'glb_c182_wing_r', name: 'C182 Wing R (3D)', desc: 'Blender-separated GLB', w: 1.2, lift: 1.15, glbPath: './assets/planes/parts/c182/wing_r.glb' },
       { type: 'wing_airliner', name: 'Swept Airliner', desc: 'Auto belly fairing + winglets', w: 3, lift: 1.15, color: 0xe2e8f0, span: 6.2, root: 2.3, tip: 0.85, sweep: 0.34, dihedral: 0.06, winglet: true },
       { type: 'wing_straight', name: 'Straight Commuter', desc: 'Easy lift + body fairing', w: 2.5, lift: 1.3, color: 0xf8fafc, span: 5.4, root: 1.5, tip: 1.05, sweep: 0.04, dihedral: 0.03, winglet: false },
       { type: 'wing_delta', name: 'Delta Stunt', desc: 'Fast swept wing + fairing', w: 3, lift: 1.0, color: 0xdc2626, span: 4.4, root: 3.4, tip: 0.6, sweep: 0.55, dihedral: 0.0, winglet: true },
       { type: 'wing_heavy', name: 'Heavy Cargo', desc: 'Long high-lift wing + fairing', w: 4, lift: 1.5, color: 0xcbd5e1, span: 8.6, root: 3.1, tip: 1.1, sweep: 0.38, dihedral: 0.05, winglet: true }
     ],
     tail: [
+      { type: 'glb_a320_tail_v', name: 'A320 V-Tail (3D)', desc: 'Blender-separated GLB', w: 1.2, stab: 0.8, glbPath: './assets/planes/parts/a320/tail_v.glb' },
+      { type: 'glb_a320_tail_h', name: 'A320 H-Stab (3D)', desc: 'Blender-separated GLB', w: 1.2, stab: 0.7, glbPath: './assets/planes/parts/a320/tail_h.glb' },
+      { type: 'glb_b747_tail_v', name: 'B747 V-Tail (3D)', desc: 'Blender-separated GLB', w: 1.8, stab: 1.0, glbPath: './assets/planes/parts/b747/tail_v.glb' },
+      { type: 'glb_b747_tail_h', name: 'B747 H-Stab (3D)', desc: 'Blender-separated GLB', w: 1.6, stab: 0.9, glbPath: './assets/planes/parts/b747/tail_h.glb' },
+      { type: 'glb_crj9_tail_v', name: 'CRJ9 V-Tail (3D)', desc: 'Blender-separated GLB', w: 1.0, stab: 0.75, glbPath: './assets/planes/parts/crj9/tail_v.glb' },
+      { type: 'glb_crj9_tail_h', name: 'CRJ9 T-Stab (3D)', desc: 'Blender-separated GLB', w: 1.0, stab: 0.75, glbPath: './assets/planes/parts/crj9/tail_h.glb' },
+      { type: 'glb_c182_tail_v', name: 'C182 V-Tail (3D)', desc: 'Blender-separated GLB', w: 0.6, stab: 0.6, glbPath: './assets/planes/parts/c182/tail_v.glb' },
+      { type: 'glb_c182_tail_h', name: 'C182 H-Stab (3D)', desc: 'Blender-separated GLB', w: 0.6, stab: 0.5, glbPath: './assets/planes/parts/c182/tail_h.glb' },
       { type: 'stab_vert', name: 'Vertical Fin', desc: 'With animated rudder', w: 1, stab: 0.7, color: 0x0284c7, height: 2.9, root: 2.2, tip: 0.9, sweep: 0.38 },
       { type: 'stab_horiz', name: 'Horizontal Stab', desc: 'With animated elevator', w: 1, stab: 0.6, color: 0xe2e8f0, span: 2.6, root: 1.3, tip: 0.6, sweep: 0.28 },
       { type: 'stab_ttail', name: 'T-Tail Assembly', desc: 'High MD-80 style T-tail', w: 1.8, stab: 1.1, color: 0xdc2626, height: 2.6, span: 2.5 },
       { type: 'stab_vtail', name: 'V-Tail Pair', desc: 'Sport angled stabilizer', w: 1.4, stab: 0.9, color: 0xdc2626, height: 2.2 }
     ],
     engines: [
-      { type: 'eng_turbofan', name: 'High-Bypass Jet', desc: 'Under-wing modern turbofan', w: 2.5, thrust: 28, color: 0xe8edf3 },
-      { type: 'eng_rearmount', name: 'Rear-Mount Jet', desc: 'MD-80/727 sleek jet pod', w: 2.2, thrust: 25, color: 0xe8edf3 },
-      { type: 'eng_turboprop', name: 'Turboprop', desc: '6-blade prop + nacelle', w: 2.0, thrust: 20, color: 0xe2e8f0 },
-      { type: 'eng_singleprop', name: 'Nose Prop', desc: '3-blade spinner prop', w: 1.5, thrust: 16, color: 0xdc2626 },
+      { type: 'glb_a320_engine_l', name: 'A320 CFM56 L (3D)', desc: 'Blender-separated GLB', w: 2.5, thrust: 36, glbPath: './assets/planes/parts/a320/engine_l.glb' },
+      { type: 'glb_a320_engine_r', name: 'A320 CFM56 R (3D)', desc: 'Blender-separated GLB', w: 2.5, thrust: 36, glbPath: './assets/planes/parts/a320/engine_r.glb' },
+      { type: 'glb_b747_engine_l', name: 'B747 CF6 L (3D)', desc: 'Blender-separated GLB', w: 4.5, thrust: 62, glbPath: './assets/planes/parts/b747/engine_l.glb' },
+      { type: 'glb_b747_engine_r', name: 'B747 CF6 R (3D)', desc: 'Blender-separated GLB', w: 4.5, thrust: 62, glbPath: './assets/planes/parts/b747/engine_r.glb' },
+      { type: 'glb_crj9_engine_l', name: 'CRJ9 Jet L (3D)', desc: 'Blender-separated GLB', w: 2.0, thrust: 30, glbPath: './assets/planes/parts/crj9/engine_l.glb' },
+      { type: 'glb_crj9_engine_r', name: 'CRJ9 Jet R (3D)', desc: 'Blender-separated GLB', w: 2.0, thrust: 30, glbPath: './assets/planes/parts/crj9/engine_r.glb' },
+      { type: 'glb_c182_engine', name: 'C182 Prop (3D)', desc: 'Blender-separated GLB', w: 1.2, thrust: 24, glbPath: './assets/planes/parts/c182/engine.glb' },
+      { type: 'eng_turbofan', name: 'High-Bypass Jet', desc: 'Under-wing modern turbofan', w: 2.5, thrust: 34, color: 0xe8edf3 },
+      { type: 'eng_rearmount', name: 'Rear-Mount Jet', desc: 'MD-80/727 sleek jet pod', w: 2.2, thrust: 30, color: 0xe8edf3 },
+      { type: 'eng_turboprop', name: 'Turboprop', desc: '6-blade prop + nacelle', w: 2.0, thrust: 24, color: 0xe2e8f0 },
+      { type: 'eng_singleprop', name: 'Nose Prop', desc: '3-blade spinner prop', w: 1.5, thrust: 18, color: 0xdc2626 },
       { type: 'eng_booster', name: 'Rocket Booster', desc: 'SPACE afterburner burst!', w: 1.5, thrust: 0, booster: true, color: 0xdc2626 }
     ],
     gear: [
+      { type: 'glb_c182_gear', name: 'C182 Gear (3D)', desc: 'Blender-separated GLB', w: 0.9, glbPath: './assets/planes/parts/c182/gear.glb' },
       { type: 'gear_nose', name: 'Nose Gear', desc: 'Steerable dual-tire strut', w: 0.8 },
       { type: 'gear_main', name: 'Main Gear', desc: 'Heavy dual-wheel strut', w: 1.2 },
       { type: 'gear_bogie', name: '4-Wheel Bogie', desc: 'Airliner truck gear', w: 1.8 },
@@ -813,6 +852,56 @@ import { TransformControls } from 'three/addons/controls/TransformControls.js';
 
   // Starter Presets (end-to-end exact Z-math so every segment butts together seamlessly!)
   const PRESETS = {
+    real_a320: [
+      { type: 'glb_a320_cockpit', x: -0.0024, y: -1.0885, z: -5.974, mirror: false },
+      { type: 'glb_a320_fuselage', x: -0.0024, y: -1.1643, z: 0.0924, mirror: false },
+      { type: 'glb_a320_tailcone', x: -0.0024, y: -0.9986, z: 5.9162, mirror: false },
+      { type: 'glb_a320_wing_l', x: -3.65, y: -1.2945, z: -0.8071, mirror: false },
+      { type: 'glb_a320_wing_r', x: 3.65, y: -1.2945, z: -0.8071, mirror: false },
+      { type: 'glb_a320_engine_l', x: -3.6193, y: -1.8148, z: -1.6002, mirror: false },
+      { type: 'glb_a320_engine_r', x: 3.6193, y: -1.8213, z: -1.6628, mirror: false },
+      { type: 'glb_a320_tail_v', x: 0.0049, y: 1.059, z: 6.4529, mirror: false },
+      { type: 'glb_a320_tail_h', x: -0.0032, y: -0.6957, z: 6.796, mirror: false },
+      { type: 'gear_nose', x: 0, y: -2.65, z: -4.4, mirror: false },
+      { type: 'gear_main', x: 1.18, y: -2.65, z: -0.05, mirror: true }
+    ],
+    real_b747: [
+      { type: 'glb_b747_cockpit', x: 0.0, y: -1.1919, z: -7.8305, mirror: false },
+      { type: 'glb_b747_fuselage', x: 0.0, y: -1.2452, z: 0.2062, mirror: false },
+      { type: 'glb_b747_tailcone', x: 0.0, y: -1.0538, z: 7.8307, mirror: false },
+      { type: 'glb_b747_wing_l', x: -5.3834, y: -1.4575, z: -0.0311, mirror: false },
+      { type: 'glb_b747_wing_r', x: 5.3836, y: -1.4574, z: -0.0208, mirror: false },
+      { type: 'glb_b747_engine_l', x: -3.4674, y: -1.6119, z: -3.4566, mirror: false },
+      { type: 'glb_b747_engine_r', x: 3.2923, y: -1.6006, z: -4.1116, mirror: false },
+      { type: 'glb_b747_tail_v', x: 0.0101, y: 1.2248, z: 8.1181, mirror: false },
+      { type: 'glb_b747_tail_h', x: -0.0001, y: -0.7312, z: 8.8595, mirror: false },
+      { type: 'gear_nose', x: 0, y: -2.9, z: -6.4, mirror: false },
+      { type: 'gear_bogie', x: 1.85, y: -2.9, z: -0.2, mirror: true }
+    ],
+    real_crj9: [
+      { type: 'glb_crj9_cockpit', x: 0.0, y: -0.6688, z: -7.2617, mirror: false },
+      { type: 'glb_crj9_fuselage', x: 0.0, y: -0.6924, z: -0.486, mirror: false },
+      { type: 'glb_crj9_tailcone', x: -0.0031, y: -0.6684, z: 6.1115, mirror: false },
+      { type: 'glb_crj9_wing_l', x: -3.4454, y: -0.9819, z: 0.7419, mirror: false },
+      { type: 'glb_crj9_wing_r', x: 3.4454, y: -0.9819, z: 0.742, mirror: false },
+      { type: 'glb_crj9_engine_l', x: -0.3077, y: -0.4144, z: 5.1471, mirror: false },
+      { type: 'glb_crj9_engine_r', x: 0.9752, y: -0.5962, z: -1.5226, mirror: false },
+      { type: 'glb_crj9_tail_v', x: 0.0001, y: 0.6507, z: 7.482, mirror: false },
+      { type: 'glb_crj9_tail_h', x: 0.0, y: 1.3051, z: 8.5558, mirror: false },
+      { type: 'gear_nose', x: 0, y: -1.85, z: -5.4, mirror: false },
+      { type: 'gear_main', x: 1.15, y: -1.85, z: 0.4, mirror: true }
+    ],
+    real_c182: [
+      { type: 'glb_c182_cockpit', x: 0.0, y: -0.1328, z: -1.9648, mirror: false },
+      { type: 'glb_c182_fuselage', x: 0.0, y: -0.2195, z: 0.41, mirror: false },
+      { type: 'glb_c182_tailcone', x: 0.0, y: 0.4791, z: 2.3996, mirror: false },
+      { type: 'glb_c182_wing_l', x: -2.3516, y: -0.165, z: -1.4376, mirror: false },
+      { type: 'glb_c182_wing_r', x: 2.3504, y: -0.165, z: -1.4376, mirror: false },
+      { type: 'glb_c182_engine', x: 0.005, y: -0.1391, z: -3.3753, mirror: false },
+      { type: 'glb_c182_tail_v', x: 0.0001, y: 0.7197, z: 3.0763, mirror: false },
+      { type: 'glb_c182_tail_h', x: -0.0012, y: 0.0149, z: 2.554, mirror: false },
+      { type: 'glb_c182_gear', x: -0.0035, y: -1.0406, z: -1.6163, mirror: false }
+    ],
     a320: [
       { type: 'cockpit_a320', x: 0, y: 0, z: -4.25, mirror: false, len: 2.5, r: 0.99 },
       { type: 'fuse_pax', x: 0, y: 0, z: -1.5, mirror: false, len: 3.0, r: 0.99 },
@@ -1441,9 +1530,77 @@ import { TransformControls } from 'three/addons/controls/TransformControls.js';
     };
   }
 
+  const realPartCache = {};
+  const realPartLoading = {};
+  let partRebuildTimer = null;
+  function queuePartRebuild() {
+    if (partRebuildTimer) clearTimeout(partRebuildTimer);
+    partRebuildTimer = setTimeout(() => { partRebuildTimer = null; rebuildPlane(); }, 80);
+  }
+  function loadModularPartGLB(url) {
+    if (realPartCache[url] || realPartLoading[url]) return;
+    if (location.protocol === 'file:') return;
+    realPartLoading[url] = true;
+    new GLTFLoader().load(url, gltf => {
+      realPartLoading[url] = false;
+      realPartCache[url] = gltf.scene;
+      queuePartRebuild();
+    }, undefined, err => {
+      realPartLoading[url] = false;
+      console.warn('Failed to load modular GLB part:', url, err);
+    });
+  }
+
   function buildSinglePartMesh(p, sideSign, isSelected) {
     const g = new THREE.Group();
     g.userData.uid = p.uid;
+    const add = (mesh) => {
+      mesh.castShadow = true; mesh.receiveShadow = true;
+      mesh.userData.uid = p.uid;
+      g.add(mesh); planeMeshes.push(mesh);
+      return mesh;
+    };
+
+    // --- BLENDER-SEPARATED MODULAR .GLB PARTS ---
+    if (p.glbPath) {
+      const tpl = realPartCache[p.glbPath];
+      if (tpl) {
+        const clone = tpl.clone(true);
+        if (p.mirror && sideSign < 0) clone.scale.x *= -1;
+        clone.traverse(c => {
+          if (!c.isMesh) return;
+          c.castShadow = true; c.receiveShadow = true;
+          c.userData.uid = p.uid;
+          c.userData.isRealPart = true;
+          if (isSelected && c.material) {
+            const mats = Array.isArray(c.material) ? c.material : [c.material];
+            c.material = Array.isArray(c.material)
+              ? mats.map(m => { const cm = m.clone(); if (cm.emissive) { cm.emissive.setHex(0x1e40af); cm.emissiveIntensity = 0.55; } return cm; })
+              : (() => { const cm = mats[0].clone(); if (cm.emissive) { cm.emissive.setHex(0x1e40af); cm.emissiveIntensity = 0.55; } return cm; })();
+          }
+          planeMeshes.push(c);
+        });
+        g.add(clone);
+        // Add wingtip marker for contrails & wingtip-ground collision
+        if (p.category === 'wings') {
+          const wb = new THREE.Box3().setFromObject(clone, true);
+          const isLeft = (p.type && p.type.endsWith('_l')) || (p.x < 0);
+          const tipObj = new THREE.Object3D();
+          tipObj.position.set(isLeft ? wb.min.x : wb.max.x, (wb.min.y + wb.max.y) * 0.5, (wb.min.z + wb.max.z) * 0.5);
+          g.add(tipObj);
+          animSurfaces.wingTips.push(tipObj);
+        }
+      } else {
+        loadModularPartGLB(p.glbPath);
+        const ph = new THREE.Mesh(
+          new THREE.BoxGeometry(0.9, 0.7, 1.2),
+          new THREE.MeshBasicMaterial({ color: 0x38bdf8, wireframe: true, transparent: true, opacity: 0.45 })
+        );
+        add(ph);
+      }
+      return g;
+    }
+
     const pbr = createAircraftPBR(p.color || 0xe2e8f0, !!p.windows, p.len || 3.0, getActiveCockpitStyle());
     const bodyMat = new THREE.MeshPhysicalMaterial({
       map: pbr.map, bumpMap: pbr.bumpMap, bumpScale: 0.08,
@@ -1456,13 +1613,6 @@ import { TransformControls } from 'three/addons/controls/TransformControls.js';
     const chromeMat = new THREE.MeshStandardMaterial({ color: 0xcbd5e1, metalness: 0.94, roughness: 0.16 });
     const redMat = new THREE.MeshPhysicalMaterial({ color: 0xdc2626, metalness: 0.35, roughness: 0.3, clearcoat: 0.75 });
     const tireMat = new THREE.MeshStandardMaterial({ color: 0x111827, roughness: 0.92 });
-
-    const add = (mesh) => {
-      mesh.castShadow = true; mesh.receiveShadow = true;
-      mesh.userData.uid = p.uid;
-      g.add(mesh); planeMeshes.push(mesh);
-      return mesh;
-    };
 
     const r = p.r || 0.92;
     const len = p.len || 2.8;
@@ -2927,24 +3077,24 @@ import { TransformControls } from 'three/addons/controls/TransformControls.js';
     const up = new THREE.Vector3(0, 1, 0).applyQuaternion(flight.quat);
     const gravity = 18.5;
 
-    // REALISTIC AERODYNAMIC LIFT: rolling stays steady on the same altitude with subtle turn drag!
-    const thrustForce = (effThrottle * Math.max(22, st.thrust) * 1.8) + (flight.boosting ? 70 : 0);
-    const accel = forward.clone().multiplyScalar((thrustForce / st.weight) * 7.8);
+    // REALISTIC AERODYNAMIC LIFT + PUNCHY ~2.2x STRONGER ENGINES:
+    const thrustForce = (effThrottle * Math.max(24, st.thrust) * 3.95) + (flight.boosting ? 150 : 0);
+    const accel = forward.clone().multiplyScalar((thrustForce / st.weight) * 9.2);
     const fwdSpeed = Math.max(0, flight.vel.dot(forward));
-    const takeoffFactor = Math.min(1, fwdSpeed / 18);
+    const takeoffFactor = Math.min(1, fwdSpeed / 16);
     const bankCos = Math.max(0.75, Math.abs(Math.cos(bankAngle)));
-    const verticalLift = gravity * takeoffFactor * Math.min(1.0, st.lift * 0.52) * bankCos;
+    const verticalLift = gravity * takeoffFactor * Math.min(1.0, st.lift * 0.56) * bankCos;
     accel.y += verticalLift - gravity;
 
     // Only apply vertical climb force when the pilot deliberately pitches the nose up/down
     if (Math.abs(forward.y) > 0.03 && !flight.onGround) {
-      accel.y += forward.y * fwdSpeed * 0.42;
+      accel.y += forward.y * fwdSpeed * 0.48;
     }
 
     // Coordinated turn drag + airframe/gear drag (retracted gear reduces drag noticeably!)
-    const turnDrag = Math.abs(Math.sin(bankAngle)) * 0.004;
-    const gearDrag = (st.hasGear && flight.gearAnim > 0.2) ? (0.0028 * flight.gearAnim) : 0;
-    const airframeDrag = Math.min(0.006, (st.drag || 1) * 0.0011);
+    const turnDrag = Math.abs(Math.sin(bankAngle)) * 0.0032;
+    const gearDrag = (st.hasGear && flight.gearAnim > 0.2) ? (0.0022 * flight.gearAnim) : 0;
+    const airframeDrag = Math.min(0.0045, (st.drag || 1) * 0.0008);
 
     const wind = save.settings.weather === 'storm' ? 5.5 : 1.0;
     if (!flight.onGround) {
@@ -2953,7 +3103,7 @@ import { TransformControls } from 'three/addons/controls/TransformControls.js';
     }
 
     flight.vel.addScaledVector(accel, dt);
-    const dragBase = flight.onGround ? 0.985 : Math.max(0.975, 0.994 - turnDrag - gearDrag - airframeDrag);
+    const dragBase = flight.onGround ? 0.990 : Math.max(0.980, 0.996 - turnDrag - gearDrag - airframeDrag);
     flight.vel.multiplyScalar(Math.pow(dragBase, dt * 60));
     if (fwdSpeed > 8 && !flight.onGround) {
       const targetVel = forward.clone().multiplyScalar(flight.vel.length());
@@ -2972,35 +3122,111 @@ import { TransformControls } from 'three/addons/controls/TransformControls.js';
       }
     }
 
-    // Ground & Landing Zones
+    // Ground & Landing Zones + Per-Chunk Wing/Engine/Tail/Cockpit Ground Collision
     let surfaceY = 0, activeZone = null;
     for (const z of landingZones) {
       if (Math.abs(flight.pos.x - z.x) < z.halfW && Math.abs(flight.pos.z - z.z) < z.halfL) {
         if (z.y > surfaceY) { surfaceY = z.y; activeZone = z; }
       }
     }
+    const isOceanZone = (!activeZone || activeZone.isWater);
+    const computeImpactKN = (sinkSpeed, fwdSpd, angleBoost = 1.0) => {
+      const mass = Math.max(8, st.weight || 24);
+      return Math.round(mass * (Math.max(0, sinkSpeed) * 0.42 + fwdSpd * 0.065) * angleBoost);
+    };
+
+    // Keep planeGroup synced before checking exact world-space wingtip/engine/tail ground contacts
+    planeGroup.position.copy(flight.pos);
+    planeGroup.quaternion.copy(flight.quat);
+    planeGroup.updateMatrixWorld(true);
+
+    // 1) Wingtip & Per-Part Ground Collision (wings, engines, tail, cockpit)
+    if (!isOceanZone && flight.pos.y < surfaceY + 14) {
+      const tmpBox = new THREE.Box3();
+      const contactPt = new THREE.Vector3();
+      for (const ch of planeChunks) {
+        if (ch.broken || ch.category === 'gear' || ch.category === 'extras') continue;
+        if (!ch.mesh) continue;
+        tmpBox.setFromObject(ch.mesh, false);
+        if (!isFinite(tmpBox.min.y)) continue;
+        // Require a tiny extra dip for fuselage when gear is retracted
+        const penDepth = surfaceY - tmpBox.min.y;
+        if (penDepth > 0.08) {
+          tmpBox.getCenter(contactPt);
+          contactPt.y = surfaceY + 0.15;
+          const sink = Math.max(0, -flight.vel.y);
+          const angleFactor = (ch.category === 'wings' || ch.category === 'engines') ? 1.25 : 1.05;
+          const forceKN = computeImpactKN(sink + penDepth * 3.5, speed, angleFactor);
+          const goofy = save.settings.crash === 'goofy';
+
+          // Sparks & dust right at the exact contact point (wingtip, engine pod, nose, or tail!)
+          if (speed > 3 || sink > 2) {
+            spawnSparks(contactPt, Math.min(12, 4 + Math.round(forceKN / 35)), flight.vel);
+            spawnDust(contactPt, 3, 1.05);
+          }
+
+          // Lift plane out of the ground & apply physical bounce torque away from the struck wing/nose
+          flight.pos.y += Math.min(1.5, penDepth * 0.65);
+          if (ch.category === 'wings' || ch.category === 'engines') {
+            const sideDir = contactPt.x < flight.pos.x ? 1 : -1;
+            flight.angVel.roll += sideDir * Math.min(1.4, 0.35 + penDepth * 0.5);
+            flight.vel.y = Math.max(flight.vel.y, 1.5);
+          } else if (ch.category === 'cockpit') {
+            flight.angVel.pitch += 0.65;
+          }
+
+          // Force-based structural damage & break-off
+          const wingLimitKN = (ch.category === 'wings') ? 115 : (ch.category === 'engines' ? 105 : 165);
+          if (forceKN >= wingLimitKN && speed > 10) {
+            playCrashSound();
+            breakChunkJoint(ch, goofy, Math.max(sink, speed * 0.35));
+            flight.hp = Math.max(0, flight.hp - Math.min(35, Math.round(forceKN / 7)));
+            showToast(`💥 ${ch.name} hit ground! (${forceKN} kN)`);
+            if (ch.category === 'cockpit' || flight.hp <= 0) {
+              triggerCrash(`Severe ${ch.name} impact (${forceKN} kN)!`);
+              return;
+            }
+          } else if (forceKN >= 45) {
+            flight.scrapeTimer += dt;
+            if (flight.scrapeTimer > 0.12) {
+              flight.scrapeTimer = 0;
+              flight.hp = Math.max(0, flight.hp - 2);
+              flight.vel.multiplyScalar(0.94);
+              if (flight.hp <= 0) {
+                triggerCrash(`Airframe ground scrape failure (${forceKN} kN)!`);
+                return;
+              }
+            }
+          }
+        }
+      }
+    }
+
+    // 2) Main landing gear / belly touchdown check
     const clearance = groundClearance;
     if (flight.pos.y <= surfaceY + clearance) {
       const impact = -flight.vel.y;
-      const isOcean = (!activeZone || activeZone.isWater);
-      if (isOcean && !st.hasPontoons) { triggerCrash('Splashdown without Water Pontoons!'); return; }
-      if (impact > 22) { triggerCrash(`Severe impact (${Math.round(impact)} m/s)!`); return; }
-      if (impact > 9.5) {
+      const bankImpact = Math.abs(Math.sin(bankAngle)) * speed * 0.35;
+      const forceKN = computeImpactKN(impact, speed * 0.6 + bankImpact, 1.0 + Math.abs(Math.sin(bankAngle)) * 0.5);
+      if (isOceanZone && !st.hasPontoons) { triggerCrash(`Splashdown without Water Pontoons! (${forceKN} kN)`); return; }
+      if (impact > 26 || forceKN > 460) { triggerCrash(`Severe impact (${forceKN} kN · ${Math.round(impact)} m/s)!`); return; }
+      if (impact > 8.5 || forceKN > 155) {
         playCrashSound();
         spawnSparks(flight.pos.clone().setY(surfaceY + 0.3), 10, flight.vel);
         spawnDust(flight.pos.clone().setY(surfaceY + 0.4), 6, 1.4);
         const goofy = save.settings.crash === 'goofy';
         let snapped = 0;
         for (const ch of planeChunks) {
-          if (!ch.broken && impact >= ch.maxForce) {
-            breakChunkJoint(ch, goofy, impact);
+          const chLimitKN = ch.maxForce * 11.5;
+          if (!ch.broken && (impact >= ch.maxForce || forceKN >= chLimitKN)) {
+            breakChunkJoint(ch, goofy, Math.max(impact, forceKN / 16));
             snapped++;
             if (snapped >= 2 && impact < 18) break;
           }
         }
-        flight.hp = Math.max(0, flight.hp - Math.round(impact * 2.2));
+        flight.hp = Math.max(0, flight.hp - Math.round(forceKN / 6.5));
         if (flight.hp <= 0 || planeChunks.filter(c => c.category === 'cockpit' && c.broken).length > 0) {
-          triggerCrash(`Airframe broke apart (${Math.round(impact)} m/s)!`);
+          triggerCrash(`Airframe broke apart (${forceKN} kN · ${Math.round(impact)} m/s)!`);
           return;
         }
       } else if (impact > 5.0) {
