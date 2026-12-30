@@ -330,7 +330,14 @@
   <div id="hud-bottom-right"><div id="controls-text"></div></div>
   <div id="hud-radar-wrap" style="position:fixed;top:64px;right:16px;width:138px;padding:6px;background:rgba(15,23,42,0.72);border:1px solid rgba(148,163,184,0.35);border-radius:14px;backdrop-filter:blur(8px);text-align:center;pointer-events:none;">
     <canvas id="hud-radar" width="124" height="124" style="border-radius:50%;display:block;margin:0 auto;"></canvas>
-    <div style="font-size:10px;color:#94a3b8;margin-top:3px;font-weight:600;letter-spacing:0.4px;">WORLD RADAR (90km)</div>
+    <div style="font-size:10px;color:#94a3b8;margin-top:3px;font-weight:600;letter-spacing:0.4px;">WORLD RADAR (450km)</div>
+  </div>
+  <div id="hud-stress-wrap" style="position:fixed;top:232px;right:16px;width:138px;padding:7px 8px;background:rgba(15,23,42,0.74);border:1px solid rgba(148,163,184,0.32);border-radius:12px;backdrop-filter:blur(8px);pointer-events:none;font-size:10px;color:#cbd5e1;">
+    <div style="display:flex;justify-content:space-between;font-weight:700;margin-bottom:2px;"><span>N1 SPOOL</span><span id="hud-spool-val">0%</span></div>
+    <div style="height:5px;background:rgba(255,255,255,0.12);border-radius:4px;overflow:hidden;margin-bottom:6px;"><div id="hud-spool-bar" style="height:100%;width:0%;background:#38bdf8;transition:width 0.08s;"></div></div>
+    <div style="display:flex;justify-content:space-between;font-weight:700;margin-bottom:2px;"><span>WING STRESS</span><span id="hud-stress-val">0%</span></div>
+    <div style="height:5px;background:rgba(255,255,255,0.12);border-radius:4px;overflow:hidden;"><div id="hud-stress-bar" style="height:100%;width:0%;background:#4ade80;transition:width 0.08s;"></div></div>
+    <div id="hud-failures-list" style="display:flex;flex-wrap:wrap;gap:3px;margin-top:5px;"></div>
   </div>
 </div>
 
@@ -1155,10 +1162,13 @@ import { TransformControls } from 'three/addons/controls/TransformControls.js';
   const _townMatRoof = new THREE.MeshStandardMaterial({ color: 0xb91c1c, roughness: 0.75 });
   const _dummy = new THREE.Object3D();
 
+  const worldTrees = [];
   function addForestInstanced(parent, baseY, spots) {
     if (!spots.length) return;
     const trunks = new THREE.InstancedMesh(_trunkGeo, _trunkMat, spots.length);
     const crowns = new THREE.InstancedMesh(_pineGeo, _pineMat, spots.length);
+    const px = parent.position ? parent.position.x : 0;
+    const pz = parent.position ? parent.position.z : 0;
     spots.forEach(([x, z, s], i) => {
       _dummy.position.set(x, baseY + 4.5 * s, z);
       _dummy.rotation.set(0, (i * 1.7) % (Math.PI * 2), 0);
@@ -1169,6 +1179,7 @@ import { TransformControls } from 'three/addons/controls/TransformControls.js';
       _dummy.scale.set(s * (0.9 + (i % 3) * 0.1), s * (0.88 + (i % 4) * 0.08), s * (0.9 + (i % 3) * 0.1));
       _dummy.updateMatrix();
       crowns.setMatrixAt(i, _dummy.matrix);
+      worldTrees.push({ wx: px + x, wz: pz + z, baseY, s, idx: i, trunks, crowns, snapped: false });
     });
     trunks.instanceMatrix.needsUpdate = true;
     crowns.instanceMatrix.needsUpdate = true;
@@ -2616,6 +2627,23 @@ import { TransformControls } from 'three/addons/controls/TransformControls.js';
     contrails.forEach(c => scene.remove(c.mesh)); contrails = [];
     fxParticles.forEach(p => { scene.remove(p.mesh); p.mesh.material.dispose(); }); fxParticles = [];
     fireAnchors = [];
+    // Restore any snapped trees from previous flight
+    for (const tr of worldTrees) {
+      if (tr.snapped) {
+        tr.snapped = false;
+        _dummy.position.set(tr.wx - tr.trunks.parent.position.x, tr.baseY + 4.5 * tr.s, tr.wz - tr.trunks.parent.position.z);
+        _dummy.rotation.set(0, (tr.idx * 1.7) % (Math.PI * 2), 0);
+        _dummy.scale.set(tr.s, tr.s, tr.s);
+        _dummy.updateMatrix();
+        tr.trunks.setMatrixAt(tr.idx, _dummy.matrix);
+        tr.trunks.instanceMatrix.needsUpdate = true;
+        _dummy.position.set(tr.wx - tr.crowns.parent.position.x, tr.baseY + 13.5 * tr.s, tr.wz - tr.crowns.parent.position.z);
+        _dummy.scale.set(tr.s * (0.9 + (tr.idx % 3) * 0.1), tr.s * (0.88 + (tr.idx % 4) * 0.08), tr.s * (0.9 + (tr.idx % 3) * 0.1));
+        _dummy.updateMatrix();
+        tr.crowns.setMatrixAt(tr.idx, _dummy.matrix);
+        tr.crowns.instanceMatrix.needsUpdate = true;
+      }
+    }
     rebuildPlane();
     const st = computeStats();
     const startY = 4.95 + groundClearance;
@@ -2624,13 +2652,17 @@ import { TransformControls } from 'three/addons/controls/TransformControls.js';
     planeGroup.rotation.set(0, 0, 0); planeGroup.quaternion.identity();
     flight = {
       stats: st, pos: new THREE.Vector3(0, startY, 10), vel: new THREE.Vector3(0, 0, 0),
-      quat: new THREE.Quaternion(), throttle: 0, fuel: 100, hp: 100,
+      quat: new THREE.Quaternion(), throttle: 0, spool: 0, fuel: 100, hp: 100,
       angVel: { pitch: 0, yaw: 0, roll: 0 }, boosting: false, onGround: true,
       gearDown: true, gearAnim: 1.0, scrapeTimer: 0,
-      ejected: false, damagedRoll: 0, ringsPassed: 0, landTimer: 0, trailTimer: 0
+      ejected: false, damagedRoll: 0, ringsPassed: 0, landTimer: 0, trailTimer: 0,
+      wingStress: 0, overspeedTimer: 0, bellyHeat: 0,
+      failures: {}, failTimer: 18 + Math.random() * 22,
+      gearJammed: false, hydraulicsLag: 1.0, engineFire: false, flameout: false, fuelLeak: false
     };
     const hudGear = document.getElementById('hud-gear');
     if (hudGear) { hudGear.textContent = 'DOWN'; hudGear.style.color = '#4ade80'; }
+    updateStressHUD();
     skyRings.forEach(r => { r.passed = false; r.mesh.material.color.setHex(0xfbbf24); r.mesh.visible = (activeMission.id === 'sky_rings' || activeMission.id === 'freeroam'); });
     updateMissionBanner();
   }
@@ -2681,6 +2713,7 @@ import { TransformControls } from 'three/addons/controls/TransformControls.js';
       if (e.code === 'KeyX' && save.settings.controls === 'simlite') triggerEject();
       if (e.code === 'KeyG') dropCargo();
       if (e.code === 'KeyL' && animSurfaces.gearRetract.length) {
+        if (flight.gearJammed) { showToast('🚨 Landing gear is JAMMED!'); playCrashSound(); return; }
         flight.gearDown = !flight.gearDown;
         playTone(flight.gearDown ? 260 : 190, 0.22, 'triangle', 0.14);
         showToast(flight.gearDown ? '🛞 Gear lowering...' : '✈️ Gear retracting...');
@@ -2781,6 +2814,125 @@ import { TransformControls } from 'three/addons/controls/TransformControls.js';
         life: 1.0 + Math.random()*0.9, maxLife: 1.9
       });
     }
+  }
+
+  // --- DENTS, CRUSHES & BENDING JOINTS ---
+  function dentAndBendChunk(chunk, amount = 0.25, bendSign = 1) {
+    if (!chunk || chunk.broken || !chunk.mesh) return false;
+    if (chunk.dentAmt === undefined) chunk.dentAmt = 0;
+    if (chunk.bendAngle === undefined) chunk.bendAngle = 0;
+    if (!chunk.baseScale) chunk.baseScale = chunk.mesh.scale.clone();
+    if (!chunk.baseRot) chunk.baseRot = chunk.mesh.rotation.clone();
+
+    chunk.dentAmt = Math.min(1.0, chunk.dentAmt + amount);
+    chunk.bendAngle = Math.min(0.42, chunk.bendAngle + amount * 0.28);
+
+    // Visually crush/dent scale along impact axes
+    const d = chunk.dentAmt;
+    chunk.mesh.scale.set(
+      chunk.baseScale.x * (1 - d * 0.08),
+      chunk.baseScale.y * (1 - d * 0.22),
+      chunk.baseScale.z * (1 - d * 0.14)
+    );
+    // Visibly bend joint before it snaps!
+    chunk.mesh.rotation.z = chunk.baseRot.z + bendSign * chunk.bendAngle;
+    chunk.mesh.rotation.x = chunk.baseRot.x + chunk.bendAngle * 0.22;
+
+    // Slight scorch/bruise tint on first heavy dent
+    if (d > 0.28 && !chunk.scorched) {
+      chunk.scorched = true;
+      chunk.mesh.traverse(c => {
+        if (!c.isMesh || !c.material) return;
+        const mats = Array.isArray(c.material) ? c.material : [c.material];
+        const cloned = mats.map(m => {
+          const cm = m.clone();
+          if (cm.color) cm.color.multiplyScalar(0.82);
+          return cm;
+        });
+        c.material = Array.isArray(c.material) ? cloned : cloned[0];
+      });
+    }
+    return chunk.dentAmt >= 1.0;
+  }
+
+  // --- IN-FLIGHT FAILURES & STRESS HUD ---
+  function triggerFailure(code, label, color = '#ef4444') {
+    if (!flight.failures) flight.failures = {};
+    if (flight.failures[code]) return;
+    flight.failures[code] = { label, color };
+    showToast(`🚨 FAILURE: ${label}`);
+    if (code === 'eng_fire') {
+      flight.engineFire = true;
+      const eng = planeChunks.find(c => !c.broken && c.category === 'engines');
+      if (eng) fireAnchors.push({ localPos: eng.jointLocal.clone(), burning: true, timer: 0 });
+    } else if (code === 'flameout') {
+      flight.flameout = true;
+    } else if (code === 'gear_jam') {
+      flight.gearJammed = true;
+    } else if (code === 'fuel_leak') {
+      flight.fuelLeak = true;
+    } else if (code === 'hydraulic') {
+      flight.hydraulicsLag = 0.42;
+    }
+    updateStressHUD();
+  }
+
+  function updateStressHUD() {
+    const spPct = Math.round((flight.spool || 0) * 100);
+    const spVal = document.getElementById('hud-spool-val');
+    const spBar = document.getElementById('hud-spool-bar');
+    if (spVal) spVal.textContent = spPct + '%';
+    if (spBar) { spBar.style.width = spPct + '%'; spBar.style.background = flight.flameout ? '#f87171' : (spPct > 88 ? '#fbbf24' : '#38bdf8'); }
+
+    const wsPct = Math.min(100, Math.round((flight.wingStress || 0) * 100));
+    const wsVal = document.getElementById('hud-stress-val');
+    const wsBar = document.getElementById('hud-stress-bar');
+    if (wsVal) { wsVal.textContent = wsPct + '%'; wsVal.style.color = wsPct > 75 ? '#f87171' : (wsPct > 45 ? '#fbbf24' : '#cbd5e1'); }
+    if (wsBar) { wsBar.style.width = wsPct + '%'; wsBar.style.background = wsPct > 75 ? '#ef4444' : (wsPct > 45 ? '#facc15' : '#4ade80'); }
+
+    const fl = document.getElementById('hud-failures-list');
+    if (fl && flight.failures) {
+      const keys = Object.keys(flight.failures);
+      fl.innerHTML = keys.map(k => {
+        const f = flight.failures[k];
+        return `<span style="background:${f.color};color:#fff;padding:1px 5px;border-radius:4px;font-size:9px;font-weight:800;letter-spacing:0.3px;">${f.label}</span>`;
+      }).join('');
+    }
+  }
+
+  // --- SNAPPING TREES ON IMPACT ---
+  function snapTree(tr, hitVel) {
+    if (tr.snapped) return;
+    tr.snapped = true;
+    // Hide the standing instanced tree
+    _dummy.position.set(tr.wx, -9999, tr.wz);
+    _dummy.scale.set(0, 0, 0);
+    _dummy.updateMatrix();
+    tr.trunks.setMatrixAt(tr.idx, _dummy.matrix);
+    tr.crowns.setMatrixAt(tr.idx, _dummy.matrix);
+    tr.trunks.instanceMatrix.needsUpdate = true;
+    tr.crowns.instanceMatrix.needsUpdate = true;
+
+    // Spawn a tumbling snapped 3D tree trunk + crown flying away!
+    const tg = new THREE.Group();
+    const trk = new THREE.Mesh(_trunkGeo, _trunkMat); trk.position.y = 4.5 * tr.s; trk.scale.setScalar(tr.s);
+    const crn = new THREE.Mesh(_pineGeo, _pineMat); crn.position.y = 13.5 * tr.s; crn.scale.setScalar(tr.s);
+    tg.add(trk, crn);
+    tg.position.set(tr.wx, tr.baseY, tr.wz);
+    scene.add(tg);
+    debris.push({
+      mesh: tg,
+      burning: false,
+      smokeTimer: 0,
+      vel: new THREE.Vector3(
+        hitVel.x * 0.45 + (Math.random() - 0.5) * 14,
+        6 + Math.random() * 10,
+        hitVel.z * 0.45 + (Math.random() - 0.5) * 14
+      ),
+      rot: new THREE.Vector3((Math.random() - 0.5) * 6, (Math.random() - 0.5) * 4, (Math.random() - 0.5) * 6),
+      life: 8.0
+    });
+    spawnDust(new THREE.Vector3(tr.wx, tr.baseY + 8 * tr.s, tr.wz), 5, 1.4);
   }
 
   window.camShake = 0;
@@ -3048,16 +3200,41 @@ import { TransformControls } from 'three/addons/controls/TransformControls.js';
       if (keys['KeyF'] || keys['ArrowDown']) flight.throttle = Math.max(0, flight.throttle - dt*0.75);
     }
 
-    flight.boosting = !!(keys['Space'] && st.hasBooster && flight.fuel > 0);
+    flight.boosting = !!(keys['Space'] && st.hasBooster && flight.fuel > 0 && !flight.flameout);
     boostFlames.forEach(f => { f.visible = flight.boosting; f.scale.y = 0.8 + Math.random()*0.6; });
-    if (flight.throttle > 0.05 || flight.boosting) flight.fuel = Math.max(0, flight.fuel - (flight.throttle*0.8 + (flight.boosting?6:0))*dt);
-    const effThrottle = flight.fuel > 0 ? flight.throttle : 0;
-    propGroups.forEach(pg => { pg.rotation.z += dt * (8 + effThrottle * 48); });
-    glbSpinners.forEach(sp => { sp.rotation.x += dt * (8 + effThrottle * 48); });
+    // Dynamic turbine spool (~2.5s spool-up, ~1.5s spool-down)
+    const maxSpool = flight.flameout ? 0.18 : (flight.engineFire ? 0.72 : 1.0);
+    const targetSpool = flight.fuel > 0 ? Math.min(maxSpool, flight.throttle) : 0;
+    const spoolRate = targetSpool > (flight.spool || 0) ? 0.42 : 0.65;
+    flight.spool = (flight.spool || 0) + (targetSpool - (flight.spool || 0)) * Math.min(1, dt * spoolRate);
+    if (flight.throttle > 0.05 || flight.boosting || flight.fuelLeak) {
+      const leakBurn = flight.fuelLeak ? 2.4 : 0;
+      flight.fuel = Math.max(0, flight.fuel - (flight.spool * 0.75 + (flight.boosting ? 5.5 : 0) + leakBurn) * dt);
+    }
+    const effThrottle = flight.fuel > 0 ? flight.spool : 0;
+    propGroups.forEach(pg => { pg.rotation.z += dt * (4 + effThrottle * 54); });
+    glbSpinners.forEach(sp => { sp.rotation.x += dt * (4 + effThrottle * 54); });
     if (engineOsc && engineGain && save.settings.sound === 'on') {
-      engineOsc.frequency.value = 55 + effThrottle*110 + (flight.boosting?80:0);
-      engineGain.gain.value = 0.04 + effThrottle*0.07;
+      engineOsc.frequency.value = 50 + effThrottle*135 + (flight.boosting?80:0);
+      engineGain.gain.value = 0.03 + effThrottle*0.08;
     } else if (engineGain) engineGain.gain.value = 0;
+
+    // Occasional random failures while airborne (when toggled ON)
+    if (!flight.onGround && save.settings.failures !== 'off' && flight.vel.length() > 30) {
+      flight.failTimer -= dt;
+      if (flight.failTimer <= 0) {
+        flight.failTimer = 28 + Math.random() * 35;
+        const pool = [
+          ['eng_fire', 'ENG FIRE', '#ef4444'],
+          ['flameout', 'FLAMEOUT', '#f97316'],
+          ['gear_jam', 'GEAR JAM', '#eab308'],
+          ['fuel_leak', 'FUEL LEAK', '#f59e0b'],
+          ['hydraulic', 'HYDRAULICS', '#a855f7']
+        ];
+        const pick = pool[Math.floor(Math.random() * pool.length)];
+        triggerFailure(pick[0], pick[1], pick[2]);
+      }
+    }
 
     let pitchIn = 0, rollIn = 0, yawIn = 0;
     if (keys['KeyW']) pitchIn = -1;
@@ -3110,7 +3287,7 @@ import { TransformControls } from 'three/addons/controls/TransformControls.js';
       ? Math.max(-0.32, Math.min(0.32, st.cogDiff * 0.055)) * controlAuth
       : 0;
 
-    const smooth = Math.min(1, dt * 7.5);
+    const smooth = Math.min(1, dt * 7.5 * (flight.hydraulicsLag || 1.0));
     flight.angVel.pitch += (pitchIn * 1.25 * ag * controlAuth + cogPitchTorque - flight.angVel.pitch) * smooth;
     flight.angVel.roll += (rollIn * 1.85 * ag * (flight.onGround ? 0.0 : controlAuth) + flight.damagedRoll - flight.angVel.roll) * smooth;
     flight.angVel.yaw += (yawIn * 1.05 * ag * (flight.onGround ? 1.1 : controlAuth) - flight.angVel.yaw) * smooth;
@@ -3137,34 +3314,69 @@ import { TransformControls } from 'three/addons/controls/TransformControls.js';
     const up = new THREE.Vector3(0, 1, 0).applyQuaternion(flight.quat);
     const gravity = 18.5;
 
-    // REALISTIC AERODYNAMIC LIFT + PUNCHY ~2.2x STRONGER ENGINES:
-    const thrustForce = (effThrottle * Math.max(24, st.thrust) * 3.95) + (flight.boosting ? 150 : 0);
-    const accel = forward.clone().multiplyScalar((thrustForce / st.weight) * 9.2);
+    // REALISTIC AERODYNAMIC LIFT + DYNAMIC SPOOL + v^2 QUADRATIC DRAG (cruise ~180 m/s, redline 220 m/s):
+    const thrustForce = (effThrottle * Math.max(24, st.thrust) * 4.4) + (flight.boosting ? 165 : 0);
+    const accel = forward.clone().multiplyScalar((thrustForce / st.weight) * 8.6);
     const fwdSpeed = Math.max(0, flight.vel.dot(forward));
-    const takeoffFactor = Math.min(1, fwdSpeed / 16);
+    const takeoffFactor = Math.min(1, fwdSpeed / 18);
     const bankCos = Math.max(0.75, Math.abs(Math.cos(bankAngle)));
     const verticalLift = gravity * takeoffFactor * Math.min(1.0, st.lift * 0.56) * bankCos;
     accel.y += verticalLift - gravity;
 
     // Only apply vertical climb force when the pilot deliberately pitches the nose up/down
     if (Math.abs(forward.y) > 0.03 && !flight.onGround) {
-      accel.y += forward.y * fwdSpeed * 0.48;
+      accel.y += forward.y * fwdSpeed * 0.46;
     }
 
-    // Coordinated turn drag + airframe/gear drag (retracted gear reduces drag noticeably!)
-    const turnDrag = Math.abs(Math.sin(bankAngle)) * 0.0032;
-    const gearDrag = (st.hasGear && flight.gearAnim > 0.2) ? (0.0022 * flight.gearAnim) : 0;
-    const airframeDrag = Math.min(0.0045, (st.drag || 1) * 0.0008);
+    // Quadratic v^2 drag curve (naturally caps cruise near ~180 m/s unless diving/boosting past redline!)
+    const turnDrag = Math.abs(Math.sin(bankAngle)) * 0.0028;
+    const gearDrag = (st.hasGear && flight.gearAnim > 0.2) ? (0.0026 * flight.gearAnim) : 0;
+    const airframeDrag = Math.min(0.004, (st.drag || 1) * 0.0007);
+    const vSqDrag = (fwdSpeed * fwdSpeed) * 0.000018 * (1 + gearDrag * 18);
 
     const wind = save.settings.weather === 'storm' ? 5.5 : 1.0;
     if (!flight.onGround) {
       accel.x += Math.sin(t * 0.9) * wind * 0.35;
       accel.y += Math.cos(t * 2.1) * wind * 0.15;
     }
+    accel.addScaledVector(forward, -vSqDrag * fwdSpeed * 0.12);
 
     flight.vel.addScaledVector(accel, dt);
-    const dragBase = flight.onGround ? 0.990 : Math.max(0.980, 0.996 - turnDrag - gearDrag - airframeDrag);
+    const dragBase = flight.onGround ? 0.990 : Math.max(0.980, 0.997 - turnDrag - gearDrag - airframeDrag);
     flight.vel.multiplyScalar(Math.pow(dragBase, dt * 60));
+
+    // OVERSPEED WING FLUTTER & REDLINE TEAR-OFF (flutter >190 m/s, tear-off >220 m/s!)
+    const curSpeed = flight.vel.length();
+    if (!flight.onGround && curSpeed > 155) {
+      const targetStress = Math.max(0, (curSpeed - 155) / 68) + Math.abs(Math.sin(bankAngle)) * 0.18;
+      flight.wingStress = Math.min(1.4, (flight.wingStress || 0) + (targetStress - (flight.wingStress || 0)) * dt * 1.4);
+      if (curSpeed > 190) {
+        triggerFailure('overspeed', 'OVERSPEED', '#dc2626');
+        window.camShake = Math.max(window.camShake || 0, Math.min(2.2, (curSpeed - 190) * 0.04));
+        // Visible high-frequency wing flutter & bending under aero load!
+        for (const ch of planeChunks) {
+          if (!ch.broken && ch.category === 'wings' && ch.mesh) {
+            const flut = Math.sin(t * 48 + ch.side) * Math.min(0.14, (curSpeed - 190) * 0.0025);
+            ch.mesh.rotation.z = (ch.baseRot ? ch.baseRot.z : 0) + ch.side * (flight.wingStress * 0.08 + flut);
+          }
+        }
+        flight.overspeedTimer = (flight.overspeedTimer || 0) + dt;
+        if (curSpeed > 220 && flight.overspeedTimer > 1.8) {
+          flight.overspeedTimer = 0;
+          const wing = planeChunks.find(c => !c.broken && c.category === 'wings');
+          if (wing) {
+            playCrashSound();
+            dentAndBendChunk(wing, 0.55, wing.side);
+            setTimeout(() => { if (!wing.broken) breakChunkJoint(wing, save.settings.crash === 'goofy', curSpeed * 0.25); }, 180);
+            showToast(`💥 OVERSPEED! ${wing.name} ripped off!`);
+          }
+        }
+      }
+    } else {
+      flight.wingStress = Math.max(0, (flight.wingStress || 0) - dt * 0.55);
+      flight.overspeedTimer = Math.max(0, (flight.overspeedTimer || 0) - dt);
+    }
+    updateStressHUD();
     if (fwdSpeed > 8 && !flight.onGround) {
       const targetVel = forward.clone().multiplyScalar(flight.vel.length());
       flight.vel.lerp(targetVel, dt * 4.5);
@@ -3200,7 +3412,34 @@ import { TransformControls } from 'three/addons/controls/TransformControls.js';
     planeGroup.quaternion.copy(flight.quat);
     planeGroup.updateMatrixWorld(true);
 
-    // 1) Wingtip & Per-Part Ground Collision (wings, engines, tail, cockpit)
+    // 0) Snapping Tree Collisions (flying or sliding into forests snaps trees & dents/breaks wings!)
+    if (flight.pos.y < 140 && worldTrees.length) {
+      const px = flight.pos.x, py = flight.pos.y, pz = flight.pos.z;
+      for (const tr of worldTrees) {
+        if (tr.snapped) continue;
+        const dx = px - tr.wx, dz = pz - tr.wz;
+        if (dx * dx + dz * dz < (20 + 6 * tr.s) * (20 + 6 * tr.s) && py < tr.baseY + 22 * tr.s && py > tr.baseY - 4) {
+          snapTree(tr, flight.vel);
+          playCrashSound();
+          window.camShake = Math.max(window.camShake || 0, 1.4);
+          const wingHit = planeChunks.find(c => !c.broken && (c.category === 'wings' || c.category === 'engines')) || planeChunks.find(c => !c.broken);
+          if (wingHit) {
+            const sideSign = (tr.wx < px) ? 1 : -1;
+            const snapped = dentAndBendChunk(wingHit, speed > 45 ? 0.52 : 0.28, sideSign);
+            if (snapped || speed > 85) {
+              triggerJointChainReaction(wingHit, Math.round(speed * 2.2), save.settings.crash === 'goofy');
+            } else {
+              showToast(`🌲 Tree snapped! ${wingHit.name} dented & bent!`);
+            }
+          }
+          flight.vel.multiplyScalar(0.86);
+          flight.hp = Math.max(0, flight.hp - 6);
+          break; // 1 tree impact per frame for smooth perf
+        }
+      }
+    }
+
+    // 1) Wingtip & Per-Part Ground Collision (wings, engines, tail, cockpit) — dent & bend FIRST, then snap!
     if (!isOceanZone && flight.pos.y < surfaceY + 14) {
       const tmpBox = new THREE.Box3();
       const contactPt = new THREE.Vector3();
@@ -3209,7 +3448,6 @@ import { TransformControls } from 'three/addons/controls/TransformControls.js';
         if (!ch.mesh) continue;
         tmpBox.setFromObject(ch.mesh, false);
         if (!isFinite(tmpBox.min.y)) continue;
-        // Require a tiny extra dip for fuselage when gear is retracted
         const penDepth = surfaceY - tmpBox.min.y;
         if (penDepth > 0.08) {
           tmpBox.getCenter(contactPt);
@@ -3218,6 +3456,7 @@ import { TransformControls } from 'three/addons/controls/TransformControls.js';
           const angleFactor = (ch.category === 'wings' || ch.category === 'engines') ? 1.25 : 1.05;
           const forceKN = computeImpactKN(sink + penDepth * 3.5, speed, angleFactor);
           const goofy = save.settings.crash === 'goofy';
+          const sideDir = contactPt.x < flight.pos.x ? 1 : -1;
 
           // Sparks & dust right at the exact contact point (wingtip, engine pod, nose, or tail!)
           if (speed > 3 || sink > 2) {
@@ -3228,30 +3467,35 @@ import { TransformControls } from 'three/addons/controls/TransformControls.js';
           // Lift plane out of the ground & apply physical bounce torque away from the struck wing/nose
           flight.pos.y += Math.min(1.5, penDepth * 0.65);
           if (ch.category === 'wings' || ch.category === 'engines') {
-            const sideDir = contactPt.x < flight.pos.x ? 1 : -1;
             flight.angVel.roll += sideDir * Math.min(1.4, 0.35 + penDepth * 0.5);
             flight.vel.y = Math.max(flight.vel.y, 1.5);
           } else if (ch.category === 'cockpit') {
             flight.angVel.pitch += 0.65;
           }
 
-          // Force-based structural damage & break-off
+          // Dent & bend joint FIRST before snapping!
           const wingLimitKN = (ch.category === 'wings') ? 115 : (ch.category === 'engines' ? 105 : 165);
           if (forceKN >= wingLimitKN && speed > 10) {
+            const fullyCrushed = dentAndBendChunk(ch, 0.55, sideDir);
             playCrashSound();
-            triggerJointChainReaction(ch, forceKN, goofy);
+            if (fullyCrushed || forceKN >= wingLimitKN * 1.45) {
+              triggerJointChainReaction(ch, forceKN, goofy);
+              showToast(`💥 ${ch.name} snapped off! (${forceKN} kN)`);
+            } else {
+              showToast(`🔨 ${ch.name} dented & bent! (${forceKN} kN)`);
+            }
             flight.hp = Math.max(0, flight.hp - Math.min(35, Math.round(forceKN / 7)));
-            showToast(`💥 ${ch.name} hit ground! (${forceKN} kN)`);
             if (ch.category === 'cockpit' || flight.hp <= 0) {
               triggerCrash(`Severe ${ch.name} impact (${forceKN} kN)!`);
               return;
             }
-          } else if (forceKN >= 45) {
+          } else if (forceKN >= 40) {
             flight.scrapeTimer += dt;
             if (flight.scrapeTimer > 0.12) {
               flight.scrapeTimer = 0;
+              dentAndBendChunk(ch, 0.10, sideDir);
               flight.hp = Math.max(0, flight.hp - 2);
-              flight.vel.multiplyScalar(0.94);
+              flight.vel.multiplyScalar(0.95);
               if (flight.hp <= 0) {
                 triggerCrash(`Airframe ground scrape failure (${forceKN} kN)!`);
                 return;
@@ -3262,26 +3506,45 @@ import { TransformControls } from 'three/addons/controls/TransformControls.js';
       }
     }
 
-    // 2) Main landing gear / belly touchdown check
+    // 2) Main landing gear / belly slide / concrete-hard water touchdown check
     const clearance = groundClearance;
     if (flight.pos.y <= surfaceY + clearance) {
       const impact = -flight.vel.y;
       const bankImpact = Math.abs(Math.sin(bankAngle)) * speed * 0.35;
-      const forceKN = computeImpactKN(impact, speed * 0.6 + bankImpact, 1.0 + Math.abs(Math.sin(bankAngle)) * 0.5);
-      if (isOceanZone && !st.hasPontoons) { triggerCrash(`Splashdown without Water Pontoons! (${forceKN} kN)`); return; }
+      // Water is anything but soft — massive hydro-shear multiplier on fast impacts!
+      const waterMult = (isOceanZone && speed > 18) ? 2.4 : 1.0;
+      const forceKN = computeImpactKN(impact, speed * 0.6 + bankImpact, (1.0 + Math.abs(Math.sin(bankAngle)) * 0.5) * waterMult);
+      if (isOceanZone) {
+        spawnDust(flight.pos.clone().setY(surfaceY + 0.5), 10, 2.2);
+        if (!st.hasPontoons) {
+          triggerCrash(`Water impact like concrete! (${forceKN} kN)`);
+          return;
+        }
+        if (impact > 11 || Math.abs(bankAngle) > 0.45 || speed > 75) {
+          triggerCrash(`High-speed water hydro-shear! (${forceKN} kN)`);
+          return;
+        }
+      }
       if (impact > 26 || forceKN > 460) { triggerCrash(`Severe impact (${forceKN} kN · ${Math.round(impact)} m/s)!`); return; }
       if (impact > 8.5 || forceKN > 155) {
         playCrashSound();
         spawnSparks(flight.pos.clone().setY(surfaceY + 0.3), 10, flight.vel);
         spawnDust(flight.pos.clone().setY(surfaceY + 0.4), 6, 1.4);
         const goofy = save.settings.crash === 'goofy';
+        if (impact > 12) triggerFailure('gear_jam', 'GEAR JAM', '#eab308');
         let snapped = 0;
         for (const ch of planeChunks) {
+          if (ch.broken) continue;
           const chLimitKN = ch.maxForce * 11.5;
-          if (!ch.broken && (impact >= ch.maxForce || forceKN >= chLimitKN)) {
-            breakChunkJoint(ch, goofy, Math.max(impact, forceKN / 16));
-            snapped++;
-            if (snapped >= 2 && impact < 18) break;
+          if (impact >= ch.maxForce || forceKN >= chLimitKN) {
+            const crushed = dentAndBendChunk(ch, 0.55, ch.side || 1);
+            if (crushed || forceKN >= chLimitKN * 1.35) {
+              breakChunkJoint(ch, goofy, Math.max(impact, forceKN / 16));
+              snapped++;
+              if (snapped >= 2 && impact < 18) break;
+            }
+          } else if (forceKN >= 110) {
+            dentAndBendChunk(ch, 0.18, ch.side || 1);
           }
         }
         flight.hp = Math.max(0, flight.hp - Math.round(forceKN / 6.5));
@@ -3473,6 +3736,12 @@ import { TransformControls } from 'three/addons/controls/TransformControls.js';
   document.getElementById('btn-weather').onclick = () => {
     const o = ['sunshine','sunset','storm']; save.settings.weather = o[(o.indexOf(save.settings.weather)+1)%o.length];
     persistSave(); applyWeather();
+  };
+  document.getElementById('btn-failures').onclick = () => {
+    save.settings.failures = (save.settings.failures === 'off') ? 'on' : 'off';
+    const b = document.getElementById('btn-failures');
+    if (b) { b.textContent = save.settings.failures === 'off' ? '✅ Failures: OFF' : '⚠️ Failures: ON'; b.style.color = save.settings.failures === 'off' ? '#86efac' : '#fde68a'; }
+    persistSave(); showToast(save.settings.failures === 'off' ? 'Random failures disabled (stress failures stay active).' : 'Random & stress failures enabled!');
   };
   document.getElementById('btn-settings').onclick = () => {
     document.getElementById('set-controls').value = save.settings.controls;
