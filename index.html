@@ -1193,7 +1193,7 @@ import { TransformControls } from 'three/addons/controls/TransformControls.js';
     parent.add(g);
   }
 
-  // Fast instanced forest builder (keeps draw calls low across massive islands!)
+  // Fast instanced forest builder (starts instant, upgrades seamlessly to Blender low-poly Pines & Oaks!)
   const _trunkGeo = new THREE.CylinderGeometry(0.65, 1.0, 9, 6);
   const _pineGeo = new THREE.ConeGeometry(4.8, 16, 7);
   const _trunkMat = new THREE.MeshStandardMaterial({ color: 0x5c3d28, roughness: 0.94 });
@@ -1205,27 +1205,168 @@ import { TransformControls } from 'three/addons/controls/TransformControls.js';
   const _dummy = new THREE.Object3D();
 
   const worldTrees = [];
+  const forestBatches = [];
+  const grassWindUniforms = { uWindTime: { value: 0 }, uWindAmp: { value: 0.18 } };
+  const natureAssets = { pineTrunk: null, pineCanopy: null, oakTrunk: null, oakCanopy: null, grass: null, loaded: false };
+  const pendingGrassSpots = [];
+
+  function extractPrimitives(gltfScene) {
+    const out = [];
+    gltfScene.updateMatrixWorld(true);
+    gltfScene.traverse(c => {
+      if (!c.isMesh || !c.geometry) return;
+      const geo = c.geometry.clone();
+      geo.applyMatrix4(c.matrixWorld);
+      const mats = Array.isArray(c.material) ? c.material : [c.material];
+      const mat = mats[0] ? mats[0].clone() : new THREE.MeshStandardMaterial({ color: 0x2f7d32, roughness: 0.86 });
+      mat.flatShading = true;
+      mat.needsUpdate = true;
+      out.push({ geo, mat });
+    });
+    return out;
+  }
+
+  function makeWindGrassMat(baseMat) {
+    const m = baseMat.clone();
+    m.side = THREE.DoubleSide;
+    m.flatShading = true;
+    m.customProgramCacheKey = () => 'wingit_wind_grass_v1';
+    m.onBeforeCompile = (shader) => {
+      shader.uniforms.uWindTime = grassWindUniforms.uWindTime;
+      shader.uniforms.uWindAmp = grassWindUniforms.uWindAmp;
+      shader.vertexShader = 'uniform float uWindTime;\nuniform float uWindAmp;\n' + shader.vertexShader;
+      shader.vertexShader = shader.vertexShader.replace(
+        '#include <begin_vertex>',
+        `#include <begin_vertex>
+         float _wPhase = uWindTime * 2.1 + instanceMatrix[3][0] * 0.045 + instanceMatrix[3][2] * 0.045;
+         float _wBend = max(0.0, transformed.y) * uWindAmp;
+         transformed.x += sin(_wPhase) * _wBend;
+         transformed.z += cos(_wPhase * 0.78) * _wBend * 0.55;`
+      );
+    };
+    return m;
+  }
+
+  function buildNatureGroupFromBatch(batch) {
+    if (!natureAssets.pineTrunk || !natureAssets.pineCanopy || !natureAssets.oakTrunk || !natureAssets.oakCanopy) return;
+    // Hide initial placeholder instanced meshes
+    if (batch.fallbackTrunks) batch.fallbackTrunks.visible = false;
+    if (batch.fallbackCrowns) batch.fallbackCrowns.visible = false;
+
+    const pineSpots = batch.spots.filter(sp => sp.kind === 'pine');
+    const oakSpots = batch.spots.filter(sp => sp.kind === 'oak');
+
+    const mountSpecies = (spots, trunkPrims, canopyPrims) => {
+      if (!spots.length) return [];
+      const allInst = [];
+      for (const primList of [trunkPrims, canopyPrims]) {
+        for (const pr of primList) {
+          const im = new THREE.InstancedMesh(pr.geo, pr.mat, spots.length);
+          spots.forEach((sp, i) => {
+            _dummy.position.set(sp.x, batch.baseY, sp.z);
+            _dummy.rotation.set(0, sp.rotY, 0);
+            _dummy.scale.set(sp.s * sp.sx, sp.s * sp.sy, sp.s * sp.sx);
+            _dummy.updateMatrix();
+            im.setMatrixAt(i, _dummy.matrix);
+          });
+          im.instanceMatrix.needsUpdate = true;
+          im.receiveShadow = true;
+          batch.parent.add(im);
+          allInst.push(im);
+        }
+      }
+      spots.forEach((sp, i) => {
+        sp.treeRef.instMeshes = allInst;
+        sp.treeRef.instIdx = i;
+      });
+      return allInst;
+    };
+
+    mountSpecies(pineSpots, natureAssets.pineTrunk, natureAssets.pineCanopy);
+    mountSpecies(oakSpots, natureAssets.oakTrunk, natureAssets.oakCanopy);
+  }
+
+  function spawnGrassTuftsForIsland(parent, baseY, spots) {
+    if (!spots.length) return;
+    if (!natureAssets.grass) {
+      pendingGrassSpots.push({ parent, baseY, spots });
+      return;
+    }
+    for (const pr of natureAssets.grass) {
+      const mat = makeWindGrassMat(pr.mat);
+      const im = new THREE.InstancedMesh(pr.geo, mat, spots.length);
+      spots.forEach(([x, z, s, rot], i) => {
+        _dummy.position.set(x, baseY, z);
+        _dummy.rotation.set(0, rot, 0);
+        _dummy.scale.set(s * (0.9 + (i % 3) * 0.14), s * (0.85 + (i % 4) * 0.16), s * (0.9 + (i % 3) * 0.14));
+        _dummy.updateMatrix();
+        im.setMatrixAt(i, _dummy.matrix);
+      });
+      im.instanceMatrix.needsUpdate = true;
+      parent.add(im);
+    }
+  }
+
+  function loadNatureGLBs() {
+    if (location.protocol === 'file:') return;
+    const gl = new GLTFLoader();
+    const jobs = [
+      ['pineTrunk',  './assets/nature/pine_trunk.glb'],
+      ['pineCanopy', './assets/nature/pine_canopy.glb'],
+      ['oakTrunk',   './assets/nature/oak_trunk.glb'],
+      ['oakCanopy',  './assets/nature/oak_canopy.glb'],
+      ['grass',      './assets/nature/grass_tuft.glb'],
+    ];
+    let done = 0;
+    jobs.forEach(([key, url]) => {
+      gl.load(url, g => {
+        natureAssets[key] = extractPrimitives(g.scene);
+        done++;
+        if (key === 'grass') {
+          while (pendingGrassSpots.length) {
+            const j = pendingGrassSpots.shift();
+            spawnGrassTuftsForIsland(j.parent, j.baseY, j.spots);
+          }
+        }
+        if (done === jobs.length) {
+          natureAssets.loaded = true;
+          forestBatches.forEach(buildNatureGroupFromBatch);
+        }
+      }, undefined, () => {});
+    });
+  }
+
   function addForestInstanced(parent, baseY, spots) {
     if (!spots.length) return;
     const trunks = new THREE.InstancedMesh(_trunkGeo, _trunkMat, spots.length);
     const crowns = new THREE.InstancedMesh(_pineGeo, _pineMat, spots.length);
     const px = parent.position ? parent.position.x : 0;
     const pz = parent.position ? parent.position.z : 0;
+    const richSpots = [];
     spots.forEach(([x, z, s], i) => {
+      const rotY = (i * 1.7) % (Math.PI * 2);
+      const kind = (i % 5 === 1 || i % 5 === 3) ? 'oak' : 'pine'; // lush 60% pine / 40% broadleaf oak mix!
+      const sx = 0.88 + (i % 3) * 0.12;
+      const sy = 0.86 + (i % 4) * 0.10;
       _dummy.position.set(x, baseY + 4.5 * s, z);
-      _dummy.rotation.set(0, (i * 1.7) % (Math.PI * 2), 0);
+      _dummy.rotation.set(0, rotY, 0);
       _dummy.scale.set(s, s, s);
       _dummy.updateMatrix();
       trunks.setMatrixAt(i, _dummy.matrix);
       _dummy.position.set(x, baseY + 13.5 * s, z);
-      _dummy.scale.set(s * (0.9 + (i % 3) * 0.1), s * (0.88 + (i % 4) * 0.08), s * (0.9 + (i % 3) * 0.1));
+      _dummy.scale.set(s * sx, s * sy, s * sx);
       _dummy.updateMatrix();
       crowns.setMatrixAt(i, _dummy.matrix);
-      worldTrees.push({ wx: px + x, wz: pz + z, baseY, s, idx: i, trunks, crowns, snapped: false });
+      const treeRef = { wx: px + x, wz: pz + z, baseY, s, sx, sy, rotY, kind, idx: i, trunks, crowns, snapped: false, instMeshes: null, instIdx: -1 };
+      worldTrees.push(treeRef);
+      richSpots.push({ x, z, s, sx, sy, rotY, kind, treeRef });
     });
     trunks.instanceMatrix.needsUpdate = true;
     crowns.instanceMatrix.needsUpdate = true;
     parent.add(trunks, crowns);
+    const batch = { parent, baseY, spots: richSpots, fallbackTrunks: trunks, fallbackCrowns: crowns };
+    forestBatches.push(batch);
+    if (natureAssets.loaded) buildNatureGroupFromBatch(batch);
   }
 
   function addMountainPeak(parent, x, baseY, z, rad, h, snowCap = true, mat = _rockMatShared) {
@@ -1350,6 +1491,25 @@ import { TransformControls } from 'three/addons/controls/TransformControls.js';
     homeTrees.push([tx, tz, 1.4 + Math.random() * 2.0]);
   }
   addForestInstanced(homeIsland, 4.7, homeTrees);
+  // Lush low-poly swaying grass tufts along the Home Island runway edges, hangar apron & forest clearings
+  const homeGrassSpots = [];
+  for (let i = 0; i < 620; i++) {
+    const side = (i % 2 === 0) ? 1 : -1;
+    const gx = side * (42 + Math.pow(Math.random(), 0.72) * 210);
+    const gz = -4920 + Math.random() * 5100;
+    if (Math.abs(gx) < 48 && gz > 25 && gz < 125) continue; // Keep hangar apron clear
+    homeGrassSpots.push([gx, gz, 1.3 + Math.random() * 1.45, Math.random() * Math.PI * 2]);
+  }
+  // Extra lush grass patches framing the Mega Hangar Bay & taxiway threshold
+  for (let i = 0; i < 180; i++) {
+    const ang = Math.random() * Math.PI * 2;
+    const rad = 52 + Math.random() * 190;
+    const gx = Math.cos(ang) * rad;
+    const gz = 74 + Math.sin(ang) * rad;
+    if (Math.abs(gx) < 46 && gz < 125 && gz > -20) continue;
+    homeGrassSpots.push([gx, gz, 1.45 + Math.random() * 1.5, Math.random() * Math.PI * 2]);
+  }
+  spawnGrassTuftsForIsland(homeIsland, 4.9, homeGrassSpots);
   for (let i = 0; i < 64; i++) {
     const a = (i / 64) * Math.PI * 2, r = 4050 + Math.random() * 420;
     const px = Math.cos(a) * r, pz = -2450 + Math.sin(a) * r;
@@ -1606,6 +1766,42 @@ import { TransformControls } from 'three/addons/controls/TransformControls.js';
     });
   }
 
+  // Stylized low-poly Blender-authored GLB upgrades for every classic (non-real) catalog part!
+  const LOWPOLY_GLB_MAP = {
+    cockpit_a320:  { path: './assets/planes/lowpoly/cockpit_a320.glb',  baseR: 0.99, baseLen: 2.5 },
+    cockpit_a350:  { path: './assets/planes/lowpoly/cockpit_a350.glb',  baseR: 1.49, baseLen: 3.3 },
+    cockpit_b737:  { path: './assets/planes/lowpoly/cockpit_b737.glb',  baseR: 0.94, baseLen: 2.4 },
+    cockpit_b747:  { path: './assets/planes/lowpoly/cockpit_b747.glb',  baseR: 1.62, baseLen: 4.0 },
+    cockpit_b787:  { path: './assets/planes/lowpoly/cockpit_b787.glb',  baseR: 1.44, baseLen: 3.1 },
+    cockpit_md80:  { path: './assets/planes/lowpoly/cockpit_md80.glb',  baseR: 0.84, baseLen: 2.5 },
+    cockpit_dc10:  { path: './assets/planes/lowpoly/cockpit_dc10.glb',  baseR: 1.50, baseLen: 3.3 },
+    cockpit_c172:  { path: './assets/planes/lowpoly/cockpit_c172.glb',  baseR: 0.38, baseLen: 1.1 },
+    cockpit_c208:  { path: './assets/planes/lowpoly/cockpit_c208.glb',  baseR: 0.46, baseLen: 1.35 },
+    fuse_pax:      { path: './assets/planes/lowpoly/fuse_pax.glb',      baseR: 0.99, baseLen: 3.0 },
+    fuse_cargo:    { path: './assets/planes/lowpoly/fuse_cargo.glb',    baseR: 0.99, baseLen: 3.0 },
+    fuse_wide:     { path: './assets/planes/lowpoly/fuse_wide.glb',     baseR: 1.50, baseLen: 3.6 },
+    tailcone_flat: { path: './assets/planes/lowpoly/tailcone_flat.glb', baseR: 0.99, baseLen: 3.0 },
+    tailcone_apu:  { path: './assets/planes/lowpoly/tailcone_apu.glb',  baseR: 0.99, baseLen: 2.8 },
+    tailcone_slim: { path: './assets/planes/lowpoly/tailcone_slim.glb', baseR: 0.84, baseLen: 2.5 },
+    wing_airliner: { path: './assets/planes/lowpoly/wing_airliner.glb', baseSpan: 6.2, halfSpanOffset: true },
+    wing_straight: { path: './assets/planes/lowpoly/wing_straight.glb', baseSpan: 5.4, halfSpanOffset: true },
+    wing_delta:    { path: './assets/planes/lowpoly/wing_delta.glb',    baseSpan: 4.4, halfSpanOffset: true },
+    wing_heavy:    { path: './assets/planes/lowpoly/wing_heavy.glb',    baseSpan: 8.6, halfSpanOffset: true },
+    stab_vert:     { path: './assets/planes/lowpoly/stab_vert.glb',     baseH: 2.9 },
+    stab_horiz:    { path: './assets/planes/lowpoly/stab_horiz.glb',    baseSpan: 2.6, halfSpanOffset: true },
+    stab_ttail:    { path: './assets/planes/lowpoly/stab_ttail.glb',    baseH: 2.6 },
+    stab_vtail:    { path: './assets/planes/lowpoly/stab_vtail.glb',    baseH: 2.2 },
+    eng_turbofan:  { path: './assets/planes/lowpoly/eng_turbofan.glb' },
+    eng_rearmount: { path: './assets/planes/lowpoly/eng_rearmount.glb' },
+    eng_turboprop: { path: './assets/planes/lowpoly/eng_turboprop.glb' },
+    eng_singleprop:{ path: './assets/planes/lowpoly/eng_singleprop.glb' },
+    eng_booster:   { path: './assets/planes/lowpoly/eng_booster.glb' },
+    gear_nose:     { path: './assets/planes/lowpoly/gear_nose.glb' },
+    gear_main:     { path: './assets/planes/lowpoly/gear_main.glb' },
+    gear_bogie:    { path: './assets/planes/lowpoly/gear_bogie.glb' },
+    gear_pontoon:  { path: './assets/planes/lowpoly/gear_pontoon.glb' }
+  };
+
   function buildSinglePartMesh(p, sideSign, isSelected) {
     const g = new THREE.Group();
     g.userData.uid = p.uid;
@@ -1616,11 +1812,26 @@ import { TransformControls } from 'three/addons/controls/TransformControls.js';
       return mesh;
     };
 
-    // --- BLENDER-SEPARATED MODULAR .GLB PARTS ---
-    if (p.glbPath) {
-      const tpl = realPartCache[p.glbPath];
+    // --- BLENDER-SEPARATED MODULAR .GLB PARTS (Real 3D + Upgraded Low-Poly Classic!) ---
+    const lpSpec = (!p.glbPath && LOWPOLY_GLB_MAP[p.type]) ? LOWPOLY_GLB_MAP[p.type] : null;
+    const glbUrl = p.glbPath || (lpSpec ? lpSpec.path : null);
+    if (glbUrl && (p.glbPath || realPartCache[glbUrl])) {
+      const tpl = realPartCache[glbUrl];
       if (tpl) {
         const clone = tpl.clone(true);
+        if (lpSpec) {
+          // Match exact preset/user dimensions for classic low-poly GLBs!
+          let sx = 1, sy = 1, sz = 1;
+          if (lpSpec.baseR) { const rs = (p.r || lpSpec.baseR) / lpSpec.baseR; sx = rs; sy = rs; }
+          if (lpSpec.baseLen) { sz = (p.len || lpSpec.baseLen) / lpSpec.baseLen; }
+          if (lpSpec.baseSpan) { const sp = (p.span || lpSpec.baseSpan) / lpSpec.baseSpan; sx = sp; }
+          if (lpSpec.baseH) { const hs = (p.height || lpSpec.baseH) / lpSpec.baseH; sy = hs; }
+          clone.scale.set(sx, sy, sz);
+          if (lpSpec.halfSpanOffset) {
+            const effSpan = p.span || lpSpec.baseSpan || 5.8;
+            clone.position.x = sideSign * effSpan * 0.5;
+          }
+        }
         if (p.mirror && sideSign < 0) clone.scale.x *= -1;
         clone.traverse(c => {
           if (!c.isMesh) return;
@@ -1636,25 +1847,33 @@ import { TransformControls } from 'three/addons/controls/TransformControls.js';
           planeMeshes.push(c);
         });
         g.add(clone);
+        // Add rocket booster flame marker if classic booster
+        if (p.type === 'eng_booster') {
+          const fl = new THREE.Mesh(new THREE.ConeGeometry(0.28, 2.2, 8), new THREE.MeshBasicMaterial({ color: 0xf97316, transparent: true, opacity: 0.85 }));
+          fl.rotation.x = Math.PI / 2; fl.position.set(0, 0, 2.2); fl.visible = false;
+          g.add(fl); boostFlames.push(fl);
+        }
         // Add wingtip marker for contrails & wingtip-ground collision
         if (p.category === 'wings') {
           const wb = new THREE.Box3().setFromObject(clone, true);
-          const isLeft = (p.type && p.type.endsWith('_l')) || (p.x < 0);
+          const isLeft = (p.type && p.type.endsWith('_l')) || (sideSign < 0) || (p.x < 0 && !p.mirror);
           const tipObj = new THREE.Object3D();
           tipObj.position.set(isLeft ? wb.min.x : wb.max.x, (wb.min.y + wb.max.y) * 0.5, (wb.min.z + wb.max.z) * 0.5);
           g.add(tipObj);
           animSurfaces.wingTips.push(tipObj);
         }
-      } else {
+        return g;
+      } else if (p.glbPath) {
         loadModularPartGLB(p.glbPath);
         const ph = new THREE.Mesh(
           new THREE.BoxGeometry(0.9, 0.7, 1.2),
           new THREE.MeshBasicMaterial({ color: 0x38bdf8, wireframe: true, transparent: true, opacity: 0.45 })
         );
         add(ph);
+        return g;
       }
-      return g;
     }
+    if (lpSpec) loadModularPartGLB(lpSpec.path);
 
     const pbr = createAircraftPBR(p.color || 0xe2e8f0, !!p.windows, p.len || 3.0, getActiveCockpitStyle());
     const bodyMat = new THREE.MeshPhysicalMaterial({
@@ -2404,7 +2623,9 @@ import { TransformControls } from 'three/addons/controls/TransformControls.js';
     const allChunkNodes = [];
     for (const b of built) {
       let subRoots = [];
-      if (b.p.glbPath && realPartCache[b.p.glbPath]) {
+      const lpDef = (!b.p.glbPath && LOWPOLY_GLB_MAP[b.p.type]) ? LOWPOLY_GLB_MAP[b.p.type] : null;
+      const chunkUrl = b.p.glbPath || (lpDef ? lpDef.path : null);
+      if (chunkUrl && realPartCache[chunkUrl]) {
         const glbClone = b.mesh.children[0];
         if (glbClone && glbClone.children && glbClone.children.length > 1) {
           subRoots = [...glbClone.children];
@@ -2416,12 +2637,11 @@ import { TransformControls } from 'three/addons/controls/TransformControls.js';
         const shareThrust = (b.p.thrust || 0) / subCount;
         const isCockpitPart = b.p.category === 'cockpit';
         const isWingPart = b.p.category === 'wings';
-        // Compute part center in planeGroup space once
+        // Compute part center in planeGroup space once (respecting scale/mirror/halfSpanOffset!)
         subRoots.forEach((sub, idx) => {
-          // Local position inside planeGroup (respecting part scale/mirror/rotation)
           const localPos = sub.position.clone();
           if (sub.parent) {
-            localPos.multiply(sub.parent.scale);
+            localPos.multiply(sub.parent.scale).add(sub.parent.position);
           }
           localPos.applyEuler(b.mesh.rotation).add(b.mesh.position);
           const distFromCenter = Math.abs(localPos.x);
@@ -2784,10 +3004,18 @@ import { TransformControls } from 'three/addons/controls/TransformControls.js';
         tr.trunks.setMatrixAt(tr.idx, _dummy.matrix);
         tr.trunks.instanceMatrix.needsUpdate = true;
         _dummy.position.set(tr.wx - tr.crowns.parent.position.x, tr.baseY + 13.5 * tr.s, tr.wz - tr.crowns.parent.position.z);
-        _dummy.scale.set(tr.s * (0.9 + (tr.idx % 3) * 0.1), tr.s * (0.88 + (tr.idx % 4) * 0.08), tr.s * (0.9 + (tr.idx % 3) * 0.1));
+        _dummy.scale.set(tr.s * (tr.sx || (0.9 + (tr.idx % 3) * 0.1)), tr.s * (tr.sy || (0.88 + (tr.idx % 4) * 0.08)), tr.s * (tr.sx || (0.9 + (tr.idx % 3) * 0.1)));
         _dummy.updateMatrix();
         tr.crowns.setMatrixAt(tr.idx, _dummy.matrix);
         tr.crowns.instanceMatrix.needsUpdate = true;
+        if (tr.instMeshes && tr.instIdx >= 0) {
+          const par = tr.instMeshes[0].parent;
+          _dummy.position.set(tr.wx - (par ? par.position.x : 0), tr.baseY, tr.wz - (par ? par.position.z : 0));
+          _dummy.rotation.set(0, tr.rotY || 0, 0);
+          _dummy.scale.set(tr.s * (tr.sx || 1), tr.s * (tr.sy || 1), tr.s * (tr.sx || 1));
+          _dummy.updateMatrix();
+          for (const im of tr.instMeshes) { im.setMatrixAt(tr.instIdx, _dummy.matrix); im.instanceMatrix.needsUpdate = true; }
+        }
       }
     }
     rebuildPlane();
@@ -3201,7 +3429,7 @@ import { TransformControls } from 'three/addons/controls/TransformControls.js';
   function snapTree(tr, hitVel) {
     if (tr.snapped) return;
     tr.snapped = true;
-    // Hide the standing instanced tree
+    // Hide the standing instanced tree (both fallback & upgraded Blender low-poly meshes!)
     _dummy.position.set(tr.wx, -9999, tr.wz);
     _dummy.scale.set(0, 0, 0);
     _dummy.updateMatrix();
@@ -3209,12 +3437,25 @@ import { TransformControls } from 'three/addons/controls/TransformControls.js';
     tr.crowns.setMatrixAt(tr.idx, _dummy.matrix);
     tr.trunks.instanceMatrix.needsUpdate = true;
     tr.crowns.instanceMatrix.needsUpdate = true;
+    if (tr.instMeshes && tr.instIdx >= 0) {
+      for (const im of tr.instMeshes) { im.setMatrixAt(tr.instIdx, _dummy.matrix); im.instanceMatrix.needsUpdate = true; }
+    }
 
-    // Spawn a tumbling snapped 3D tree trunk + crown flying away!
+    // Spawn a tumbling snapped 3D low-poly pine or oak flying away!
     const tg = new THREE.Group();
-    const trk = new THREE.Mesh(_trunkGeo, _trunkMat); trk.position.y = 4.5 * tr.s; trk.scale.setScalar(tr.s);
-    const crn = new THREE.Mesh(_pineGeo, _pineMat); crn.position.y = 13.5 * tr.s; crn.scale.setScalar(tr.s);
-    tg.add(trk, crn);
+    const tPrims = tr.kind === 'oak' ? natureAssets.oakTrunk : natureAssets.pineTrunk;
+    const cPrims = tr.kind === 'oak' ? natureAssets.oakCanopy : natureAssets.pineCanopy;
+    if (tPrims && cPrims) {
+      for (const pr of [...tPrims, ...cPrims]) {
+        const m = new THREE.Mesh(pr.geo, pr.mat);
+        m.scale.set(tr.s * (tr.sx || 1), tr.s * (tr.sy || 1), tr.s * (tr.sx || 1));
+        tg.add(m);
+      }
+    } else {
+      const trk = new THREE.Mesh(_trunkGeo, _trunkMat); trk.position.y = 4.5 * tr.s; trk.scale.setScalar(tr.s);
+      const crn = new THREE.Mesh(_pineGeo, _pineMat); crn.position.y = 13.5 * tr.s; crn.scale.setScalar(tr.s);
+      tg.add(trk, crn);
+    }
     tg.position.set(tr.wx, tr.baseY, tr.wz);
     scene.add(tg);
     debris.push({
@@ -3552,6 +3793,8 @@ import { TransformControls } from 'three/addons/controls/TransformControls.js';
     requestAnimationFrame(animate);
     const dt = Math.min(clock.getDelta(), 0.05), t = clock.elapsedTime;
     oceanBump.offset.x += dt * 0.018; oceanBump.offset.y += dt * 0.011;
+    grassWindUniforms.uWindTime.value = t;
+    grassWindUniforms.uWindAmp.value = save.settings.weather === 'storm' ? 0.36 : 0.16;
     cloudSprites.forEach(c => { c.sprite.position.x += c.speed * dt; if (c.sprite.position.x > 22000) c.sprite.position.x = -22000; });
     carrier.position.x = -7200 + Math.sin(t*0.05)*1800; carrier.position.z = -14500 + Math.cos(t*0.04)*1400;
     carrierZone.x = carrier.position.x; carrierZone.z = carrier.position.z;
@@ -4347,7 +4590,7 @@ import { TransformControls } from 'three/addons/controls/TransformControls.js';
   };
   window.addEventListener('resize', () => { camera.aspect = window.innerWidth/window.innerHeight; camera.updateProjectionMatrix(); renderer.setSize(window.innerWidth, window.innerHeight); });
 
-  updateTopBar(); applyWeather(); enterHangar(); loadPhotoscannedAssets(); animate();
+  updateTopBar(); applyWeather(); enterHangar(); loadPhotoscannedAssets(); loadNatureGLBs(); animate();
 })();
 </script>
 </body>

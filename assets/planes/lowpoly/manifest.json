@@ -1,0 +1,194 @@
+{
+  "cockpit_a320": {
+    "file": "./assets/planes/lowpoly/cockpit_a320.glb",
+    "chunks": 4,
+    "tris": 308,
+    "bytes": 32424
+  },
+  "cockpit_a350": {
+    "file": "./assets/planes/lowpoly/cockpit_a350.glb",
+    "chunks": 4,
+    "tris": 308,
+    "bytes": 32696
+  },
+  "cockpit_b737": {
+    "file": "./assets/planes/lowpoly/cockpit_b737.glb",
+    "chunks": 4,
+    "tris": 308,
+    "bytes": 32740
+  },
+  "cockpit_b747": {
+    "file": "./assets/planes/lowpoly/cockpit_b747.glb",
+    "chunks": 4,
+    "tris": 308,
+    "bytes": 32404
+  },
+  "cockpit_b787": {
+    "file": "./assets/planes/lowpoly/cockpit_b787.glb",
+    "chunks": 4,
+    "tris": 308,
+    "bytes": 32736
+  },
+  "cockpit_md80": {
+    "file": "./assets/planes/lowpoly/cockpit_md80.glb",
+    "chunks": 4,
+    "tris": 308,
+    "bytes": 32440
+  },
+  "cockpit_dc10": {
+    "file": "./assets/planes/lowpoly/cockpit_dc10.glb",
+    "chunks": 4,
+    "tris": 308,
+    "bytes": 32596
+  },
+  "cockpit_c172": {
+    "file": "./assets/planes/lowpoly/cockpit_c172.glb",
+    "chunks": 4,
+    "tris": 220,
+    "bytes": 21064
+  },
+  "cockpit_c208": {
+    "file": "./assets/planes/lowpoly/cockpit_c208.glb",
+    "chunks": 4,
+    "tris": 220,
+    "bytes": 21068
+  },
+  "fuse_pax": {
+    "file": "./assets/planes/lowpoly/fuse_pax.glb",
+    "chunks": 4,
+    "tris": 292,
+    "bytes": 26784
+  },
+  "fuse_cargo": {
+    "file": "./assets/planes/lowpoly/fuse_cargo.glb",
+    "chunks": 4,
+    "tris": 156,
+    "bytes": 12008
+  },
+  "fuse_wide": {
+    "file": "./assets/planes/lowpoly/fuse_wide.glb",
+    "chunks": 4,
+    "tris": 292,
+    "bytes": 26892
+  },
+  "tailcone_flat": {
+    "file": "./assets/planes/lowpoly/tailcone_flat.glb",
+    "chunks": 4,
+    "tris": 184,
+    "bytes": 20624
+  },
+  "tailcone_apu": {
+    "file": "./assets/planes/lowpoly/tailcone_apu.glb",
+    "chunks": 4,
+    "tris": 184,
+    "bytes": 20868
+  },
+  "tailcone_slim": {
+    "file": "./assets/planes/lowpoly/tailcone_slim.glb",
+    "chunks": 4,
+    "tris": 156,
+    "bytes": 15024
+  },
+  "wing_airliner": {
+    "file": "./assets/planes/lowpoly/wing_airliner.glb",
+    "chunks": 8,
+    "tris": 254,
+    "bytes": 32416
+  },
+  "wing_straight": {
+    "file": "./assets/planes/lowpoly/wing_straight.glb",
+    "chunks": 8,
+    "tris": 230,
+    "bytes": 29152
+  },
+  "wing_delta": {
+    "file": "./assets/planes/lowpoly/wing_delta.glb",
+    "chunks": 8,
+    "tris": 262,
+    "bytes": 32956
+  },
+  "wing_heavy": {
+    "file": "./assets/planes/lowpoly/wing_heavy.glb",
+    "chunks": 8,
+    "tris": 276,
+    "bytes": 34632
+  },
+  "stab_vert": {
+    "file": "./assets/planes/lowpoly/stab_vert.glb",
+    "chunks": 4,
+    "tris": 96,
+    "bytes": 9736
+  },
+  "stab_horiz": {
+    "file": "./assets/planes/lowpoly/stab_horiz.glb",
+    "chunks": 3,
+    "tris": 154,
+    "bytes": 15688
+  },
+  "stab_ttail": {
+    "file": "./assets/planes/lowpoly/stab_ttail.glb",
+    "chunks": 4,
+    "tris": 402,
+    "bytes": 34028
+  },
+  "stab_vtail": {
+    "file": "./assets/planes/lowpoly/stab_vtail.glb",
+    "chunks": 2,
+    "tris": 280,
+    "bytes": 22336
+  },
+  "eng_turbofan": {
+    "file": "./assets/planes/lowpoly/eng_turbofan.glb",
+    "chunks": 2,
+    "tris": 292,
+    "bytes": 24440
+  },
+  "eng_rearmount": {
+    "file": "./assets/planes/lowpoly/eng_rearmount.glb",
+    "chunks": 2,
+    "tris": 292,
+    "bytes": 24452
+  },
+  "eng_turboprop": {
+    "file": "./assets/planes/lowpoly/eng_turboprop.glb",
+    "chunks": 2,
+    "tris": 172,
+    "bytes": 16184
+  },
+  "eng_singleprop": {
+    "file": "./assets/planes/lowpoly/eng_singleprop.glb",
+    "chunks": 1,
+    "tris": 72,
+    "bytes": 6848
+  },
+  "eng_booster": {
+    "file": "./assets/planes/lowpoly/eng_booster.glb",
+    "chunks": 2,
+    "tris": 132,
+    "bytes": 13224
+  },
+  "gear_nose": {
+    "file": "./assets/planes/lowpoly/gear_nose.glb",
+    "chunks": 1,
+    "tris": 188,
+    "bytes": 14252
+  },
+  "gear_main": {
+    "file": "./assets/planes/lowpoly/gear_main.glb",
+    "chunks": 1,
+    "tris": 200,
+    "bytes": 15092
+  },
+  "gear_bogie": {
+    "file": "./assets/planes/lowpoly/gear_bogie.glb",
+    "chunks": 1,
+    "tris": 360,
+    "bytes": 24508
+  },
+  "gear_pontoon": {
+    "file": "./assets/planes/lowpoly/gear_pontoon.glb",
+    "chunks": 2,
+    "tris": 116,
+    "bytes": 12868
+  }
+}
