@@ -16,7 +16,8 @@ This repo includes real CC0 photoscanned `.gltf` models with 1k PBR maps (`diff`
 - `assets/wooden_crate_02/` — supply crates near the hangar & used for cargo drops (`G`)
 - `assets/rock_face_01/` — rock cliff faces flanking the islands
 
-## 3D Aircraft Model (CC-BY-4.0)
+## 3D Aircraft Models
+- `assets/planes/A320.glb` *(active `Real A320 (.glb)` preset)* — separated-node Airbus A320 glTF 2.0 model sourced from [FlightAirMap-3dmodels](https://github.com/Ysurac/FlightAirMap-3dmodels/tree/master/a320/glTF2) (originating from FlightGear / FGMEMBERS), licensed under **GNU GPL v2** (see `assets/planes/A320_LICENSE_GPLv2.txt`).
 - `assets/planes/airbus_a320-200_v2.glb` — **Airbus A320-200 V2** by [Dlourine](https://sketchfab.com/fDlruosne) on [Sketchfab](https://sketchfab.com/3d-models/airbus-a320-200-v2-c078f9af15884a6b820c7e778831b110), licensed under **CC-BY-4.0**.
 
 ## How to Play

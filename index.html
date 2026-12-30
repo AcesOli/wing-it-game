@@ -1997,9 +1997,35 @@ import { TransformControls } from 'three/addons/controls/TransformControls.js';
 
   function enhanceA320Materials(root) {
     root.traverse(obj => {
+      if (obj.name === 'Sun') { obj.visible = false; return; }
       if (!obj.isMesh) return;
       obj.castShadow = true;
       obj.receiveShadow = true;
+      const mats = Array.isArray(obj.material) ? obj.material : [obj.material];
+      const tuned = mats.map(m => {
+        if (!m) return m;
+        const c = m.clone();
+        const mn = (c.name || '').toLowerCase();
+        if (mn.includes('glass')) {
+          c.color.setHex(0x0f172a);
+          c.roughness = 0.08;
+          c.metalness = 0.7;
+          c.transparent = true;
+          c.opacity = 0.78;
+          c.side = THREE.DoubleSide;
+        } else if (mn.includes('nozzle') || mn.includes('intake') || mn.includes('pylon')) {
+          c.metalness = 0.65;
+          c.roughness = 0.30;
+        } else if (mn.includes('doorinterior') || mn.includes('grey')) {
+          c.metalness = 0.25;
+          c.roughness = 0.6;
+        } else if (mn.includes('defaultwhite') || mn.includes('white') || mn.includes('geardoor') || mn.includes('cockpitframe')) {
+          c.metalness = 0.14;
+          c.roughness = 0.28;
+        }
+        return c;
+      });
+      obj.material = Array.isArray(obj.material) ? tuned : tuned[0];
     });
   }
 
@@ -2014,17 +2040,17 @@ import { TransformControls } from 'three/addons/controls/TransformControls.js';
       return;
     }
     realModelLoading[key] = true;
-    showToast('Loading airbus_a320-200_v2.glb (14.7 MB)...');
+    showToast('Loading separated A320.glb (3.8 MB)...');
     const loader = new GLTFLoader();
     loader.load(url, gltf => {
       realModelLoading[key] = false;
       realModelCache[key] = gltf.scene;
-      showToast('Loaded Airbus A320-200 V2! Click Launch to fly.');
+      showToast('Loaded separated A320.glb with landing gear & spinning fans!');
       if (save.modelSkin === key) rebuildPlane();
     }, undefined, err => {
       realModelLoading[key] = false;
       console.error('Failed to load GLB model:', err);
-      showToast('Could not load airbus_a320-200_v2.glb — falling back to procedural A320.');
+      showToast('Could not load A320.glb — falling back to procedural A320.');
       save.modelSkin = null;
       persistSave();
       rebuildPlane();
@@ -2034,9 +2060,9 @@ import { TransformControls } from 'three/addons/controls/TransformControls.js';
   function mountRealA320IntoPlaneGroup(template) {
     const clone = template.clone(true);
     enhanceA320Materials(clone);
-    // airbus_a320-200_v2.glb has wingspan along X, height along Y, tail toward -Z, nose toward +Z.
-    // Rotate 180° around Y so nose points -Z (Wing It! forward axis).
-    clone.rotation.y = Math.PI;
+    // Separated FlightAirMap A320.glb has nose pointing +X, tail -X, EngineL -Z, EngineR +Z.
+    // Rotate +90° around Y so nose points -Z (Wing It! forward axis).
+    clone.rotation.y = Math.PI / 2;
     clone.updateMatrixWorld(true);
     const rawBox = new THREE.Box3().setFromObject(clone, true);
     const rawSize = rawBox.getSize(new THREE.Vector3());
@@ -2051,28 +2077,85 @@ import { TransformControls } from 'three/addons/controls/TransformControls.js';
     const wrapper = new THREE.Group();
     wrapper.add(clone);
     planeGroup.add(wrapper);
+    wrapper.updateMatrixWorld(true);
 
+    const named = {};
     clone.traverse(obj => {
+      if (obj.name) named[obj.name] = obj;
+      if (obj.name === 'fanWheel' || obj.name === 'fanWheel.001') glbSpinners.push(obj);
       if (obj.isMesh && obj.visible) {
         obj.userData.isRealA320 = true;
         planeMeshes.push(obj);
       }
     });
 
-    planeChunks.push({
-      uid: -1,
-      side: 1,
-      category: 'fuselage',
-      name: 'Airbus A320-200 V2 (.glb)',
-      mesh: wrapper,
-      parentUid: null,
-      jointLocal: new THREE.Vector3(0, 0, 0),
-      maxForce: getJointStrength('fuselage'),
-      isFuelTank: false,
-      thrustVal: 0,
-      liftVal: 0,
-      broken: false
+    // Register real separated A320 structural chunks (crash/break hierarchy)
+    const chunkDefs = [
+      { key: 'Fuselage', cat: 'fuselage', name: 'A320 Fuselage & Cockpit', parent: null },
+      { key: 'Wings', cat: 'wings', name: 'A320 Wings', parent: 'Fuselage' },
+      { key: 'EngineL', cat: 'engines', name: 'CFM56 Engine (L)', parent: 'Wings', thrust: 32 },
+      { key: 'EngineR', cat: 'engines', name: 'CFM56 Engine (R)', parent: 'Wings', thrust: 32 },
+      { key: 'Vstab', cat: 'tail', name: 'A320 Vertical Tail & Rudder', parent: 'Fuselage' },
+      { key: 'Hstabs', cat: 'tail', name: 'A320 Horizontal Tail & Elevators', parent: 'Fuselage' }
+    ];
+    chunkDefs.forEach((d, idx) => {
+      const node = named[d.key];
+      if (!node) return;
+      const b = new THREE.Box3().setFromObject(node, true);
+      const jPos = b.getCenter(new THREE.Vector3());
+      planeChunks.push({
+        uid: -100 - idx,
+        side: d.key.endsWith('L') ? -1 : 1,
+        category: d.cat,
+        name: d.name,
+        mesh: node,
+        parentUid: d.parent ? (-100 - chunkDefs.findIndex(c => c.key === d.parent)) : null,
+        jointLocal: jPos,
+        maxForce: getJointStrength(d.cat),
+        isFuelTank: (d.cat === 'wings' || d.cat === 'engines'),
+        thrustVal: d.thrust || 0,
+        liftVal: d.cat === 'wings' ? 1.2 : 0,
+        broken: false
+      });
     });
+
+    // Measure engine nacelle bottom so landing gear tires extend below nacelles cleanly
+    let engMinY = -0.8;
+    for (const ek of ['EngineL', 'EngineR']) {
+      if (named[ek]) {
+        const eb = new THREE.Box3().setFromObject(named[ek], true);
+        engMinY = Math.min(engMinY, eb.min.y);
+      }
+    }
+    const gearTireY = engMinY - 0.36; // Realistic CFM56 ground clearance
+
+    // Attach retractable nose gear + twin main landing gear at exact GLB wheel-well coordinates
+    const attachGear = (type, wellNode, fallbackPos, sideSign) => {
+      let wx = fallbackPos.x, wz = fallbackPos.z, wellTopY = fallbackPos.y;
+      if (wellNode) {
+        const wb = new THREE.Box3().setFromObject(wellNode, true);
+        const wc = wb.getCenter(new THREE.Vector3());
+        wx = wc.x; wz = wc.z; wellTopY = wb.min.y + 0.08;
+      }
+      const gPart = makePartInstance({ type, mirror: false });
+      const gMesh = buildSinglePartMesh(gPart, sideSign, false);
+      // In buildSinglePartMesh, gear pivot sits at y=0.85 and tire bottom sits at y=-0.36 (1.21 units tall)
+      const targetBottomY = gearTireY;
+      gMesh.position.set(wx, targetBottomY + 0.36, wz);
+      // Slightly scale strut visually if needed so pivot meets wheel-well belly cleanly
+      const spanNeeded = Math.max(0.95, wellTopY - targetBottomY);
+      const sy = Math.max(0.85, Math.min(1.55, spanNeeded / 1.21));
+      gMesh.scale.set(1.1, sy, 1.1);
+      gMesh.position.y = wellTopY - 0.85 * sy;
+      planeGroup.add(gMesh);
+      gMesh.traverse(c => {
+        if (c.isMesh) { c.castShadow = true; c.receiveShadow = true; planeMeshes.push(c); }
+      });
+    };
+
+    attachGear('gear_nose', named['GearNWell'], { x: 0, y: -0.9, z: -4.8 }, 1);
+    attachGear('gear_main', named['GearLDoor'], { x: -1.15, y: -0.95, z: 0.7 }, -1);
+    attachGear('gear_main', named['GearRDoor'], { x: 1.15, y: -0.95, z: 0.7 }, 1);
   }
 
   function rebuildPlane() {
@@ -2088,7 +2171,7 @@ import { TransformControls } from 'three/addons/controls/TransformControls.js';
       if (realModelCache['a320_glb']) {
         mountRealA320IntoPlaneGroup(realModelCache['a320_glb']);
       } else {
-        ensureRealModel('a320_glb', './assets/planes/airbus_a320-200_v2.glb', () => rebuildPlane());
+        ensureRealModel('a320_glb', './assets/planes/A320.glb', () => rebuildPlane());
       }
     }
 
