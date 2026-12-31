@@ -262,7 +262,7 @@
     <div class="pill cash" id="ui-cash">$500</div>
     <div class="pill rank" id="ui-rank">⭐ Rookie</div>
     <div class="pill rep" id="ui-rep">Rep: 50%</div>
-    <div class="pill" id="ui-scans" style="font-size:11px;color:var(--muted);">📷 Scans: 0/3</div>
+    <div class="pill" id="ui-scans" style="font-size:11px;color:var(--muted);">📷 Scans: 0/2</div>
   </div>
   <div class="pill-group">
     <button id="btn-weather">☀️ Sunshine</button>
@@ -1178,6 +1178,10 @@ import { TransformControls } from 'three/addons/controls/TransformControls.js';
     geo.computeVertexNormals();
     const m = new THREE.Mesh(geo, mat); m.castShadow = true; m.receiveShadow = true; return m;
   }
+  function organicGrassRadius(radius, angle, noiseAmt = 0.2) {
+    const n = fbm(Math.cos(angle) * 2.2 + 5, Math.sin(angle) * 2.2 + 5, 3);
+    return radius * 0.86 * (1 + (n - 0.5) * noiseAmt * 2);
+  }
 
   function addPalm(parent, x, y, z) {
     const g = new THREE.Group(); g.position.set(x, y, z);
@@ -1206,7 +1210,11 @@ import { TransformControls } from 'three/addons/controls/TransformControls.js';
 
   const worldTrees = [];
   const forestBatches = [];
-  const grassWindUniforms = { uWindTime: { value: 0 }, uWindAmp: { value: 0.18 } };
+  const grassWindUniforms = {
+    uWindTime: { value: 0 },
+    uWindAmp: { value: 0.18 },
+    uCamPos: { value: new THREE.Vector3(0, 20, 100) }
+  };
   const natureAssets = { pineTrunk: null, pineCanopy: null, oakTrunk: null, oakCanopy: null, grass: null, loaded: false };
   const pendingGrassSpots = [];
 
@@ -1230,18 +1238,25 @@ import { TransformControls } from 'three/addons/controls/TransformControls.js';
     const m = baseMat.clone();
     m.side = THREE.DoubleSide;
     m.flatShading = true;
-    m.customProgramCacheKey = () => 'wingit_wind_grass_v1';
+    m.customProgramCacheKey = () => 'wingit_wind_grass_v2';
     m.onBeforeCompile = (shader) => {
       shader.uniforms.uWindTime = grassWindUniforms.uWindTime;
       shader.uniforms.uWindAmp = grassWindUniforms.uWindAmp;
-      shader.vertexShader = 'uniform float uWindTime;\nuniform float uWindAmp;\n' + shader.vertexShader;
+      shader.uniforms.uCamPos = grassWindUniforms.uCamPos;
+      shader.vertexShader = 'uniform float uWindTime;\nuniform float uWindAmp;\nuniform vec3 uCamPos;\n' + shader.vertexShader;
       shader.vertexShader = shader.vertexShader.replace(
         '#include <begin_vertex>',
         `#include <begin_vertex>
-         float _wPhase = uWindTime * 2.1 + instanceMatrix[3][0] * 0.045 + instanceMatrix[3][2] * 0.045;
-         float _wBend = max(0.0, transformed.y) * uWindAmp;
-         transformed.x += sin(_wPhase) * _wBend;
-         transformed.z += cos(_wPhase * 0.78) * _wBend * 0.55;`
+         vec4 _wInstOrigin = modelMatrix * instanceMatrix * vec4(0.0, 0.0, 0.0, 1.0);
+         float _camDist = distance(_wInstOrigin.xyz, uCamPos);
+         float _distFade = 1.0 - smoothstep(2300.0, 3800.0, _camDist);
+         transformed *= _distFade;
+         if (_distFade > 0.01) {
+           float _wPhase = uWindTime * 2.1 + _wInstOrigin.x * 0.032 + _wInstOrigin.z * 0.032;
+           float _wBend = max(0.0, transformed.y) * uWindAmp;
+           transformed.x += sin(_wPhase) * _wBend;
+           transformed.z += cos(_wPhase * 0.78) * _wBend * 0.55;
+         }`
       );
     };
     return m;
@@ -1292,17 +1307,25 @@ import { TransformControls } from 'three/addons/controls/TransformControls.js';
       pendingGrassSpots.push({ parent, baseY, spots });
       return;
     }
+    const tintPalette = [
+      new THREE.Color(0x5bbf44), new THREE.Color(0x4ca83a),
+      new THREE.Color(0x70c44d), new THREE.Color(0x3f9932),
+      new THREE.Color(0x82c453)
+    ];
     for (const pr of natureAssets.grass) {
       const mat = makeWindGrassMat(pr.mat);
       const im = new THREE.InstancedMesh(pr.geo, mat, spots.length);
       spots.forEach(([x, z, s, rot], i) => {
         _dummy.position.set(x, baseY, z);
         _dummy.rotation.set(0, rot, 0);
-        _dummy.scale.set(s * (0.9 + (i % 3) * 0.14), s * (0.85 + (i % 4) * 0.16), s * (0.9 + (i % 3) * 0.14));
+        _dummy.scale.set(s * (0.9 + (i % 3) * 0.16), s * (0.85 + (i % 4) * 0.18), s * (0.9 + (i % 3) * 0.16));
         _dummy.updateMatrix();
         im.setMatrixAt(i, _dummy.matrix);
+        im.setColorAt(i, tintPalette[(i * 7 + Math.abs(Math.floor(x * 0.13 + z * 0.09))) % tintPalette.length]);
       });
       im.instanceMatrix.needsUpdate = true;
+      if (im.instanceColor) im.instanceColor.needsUpdate = true;
+      if (typeof im.computeBoundingSphere === 'function') im.computeBoundingSphere();
       parent.add(im);
     }
   }
@@ -1491,25 +1514,41 @@ import { TransformControls } from 'three/addons/controls/TransformControls.js';
     homeTrees.push([tx, tz, 1.4 + Math.random() * 2.0]);
   }
   addForestInstanced(homeIsland, 4.7, homeTrees);
-  // Lush low-poly swaying grass tufts along the Home Island runway edges, hangar apron & forest clearings
+  // Dense swaying grass carpeting the ENTIRE Home Island grass field (~24,000 instanced tufts!)
   const homeGrassSpots = [];
-  for (let i = 0; i < 620; i++) {
+  // 1. Dense crisp fringe hugging the 5,000-unit runway edges & hangar apron
+  for (let i = 0; i < 4200; i++) {
     const side = (i % 2 === 0) ? 1 : -1;
-    const gx = side * (42 + Math.pow(Math.random(), 0.72) * 210);
-    const gz = -4920 + Math.random() * 5100;
-    if (Math.abs(gx) < 48 && gz > 25 && gz < 125) continue; // Keep hangar apron clear
-    homeGrassSpots.push([gx, gz, 1.3 + Math.random() * 1.45, Math.random() * Math.PI * 2]);
+    const gx = side * (40 + Math.pow(Math.random(), 0.78) * 340);
+    const gz = -4940 + Math.random() * 5180;
+    if (Math.abs(gx) < 48 && gz > 18 && gz < 130) continue; // Keep hangar apron clear
+    if (Math.hypot(gx, gz + 2450) > organicGrassRadius(4500, Math.atan2(gz + 2450, gx), 0.19) - 25) continue;
+    homeGrassSpots.push([gx, gz, 1.35 + Math.random() * 1.9, Math.random() * Math.PI * 2]);
   }
-  // Extra lush grass patches framing the Mega Hangar Bay & taxiway threshold
-  for (let i = 0; i < 180; i++) {
+  for (let i = 0; i < 1800; i++) {
     const ang = Math.random() * Math.PI * 2;
-    const rad = 52 + Math.random() * 190;
+    const rad = 52 + Math.pow(Math.random(), 0.75) * 360;
     const gx = Math.cos(ang) * rad;
     const gz = 74 + Math.sin(ang) * rad;
-    if (Math.abs(gx) < 46 && gz < 125 && gz > -20) continue;
-    homeGrassSpots.push([gx, gz, 1.45 + Math.random() * 1.5, Math.random() * Math.PI * 2]);
+    if (Math.abs(gx) < 46 && gz > -20 && gz < 132) continue;
+    if (Math.hypot(gx, gz + 2450) > organicGrassRadius(4500, Math.atan2(gz + 2450, gx), 0.19) - 25) continue;
+    homeGrassSpots.push([gx, gz, 1.45 + Math.random() * 2.0, Math.random() * Math.PI * 2]);
   }
-  spawnGrassTuftsForIsland(homeIsland, 4.9, homeGrassSpots);
+  // 2. Full-field lush meadow carpet covering EVERY corner of the Home Island organic landmass!
+  for (let i = 0; i < 18000; i++) {
+    const ang = Math.random() * Math.PI * 2;
+    const maxR = organicGrassRadius(4500, ang, 0.19) - 35;
+    const rad = Math.sqrt(Math.random()) * maxR;
+    const gx = Math.cos(ang) * rad;
+    const gz = -2450 + Math.sin(ang) * rad;
+    if (Math.abs(gx) < 42 && gz > -4970 && gz < 55) continue; // Keep runway clear
+    if (Math.abs(gx) < 52 && gz >= 15 && gz < 135) continue;  // Keep hangar bay clear
+    if (gx > -510 && gx < -170 && gz > -1310 && gz < -530) continue; // Town 1
+    if (gx > 180 && gx < 500 && gz > -2220 && gz < -1480) continue;  // Town 2
+    if (gx > -530 && gx < -230 && gz > -3710 && gz < -3090) continue; // Town 3
+    homeGrassSpots.push([gx, gz, 3.0 + Math.random() * 3.4, Math.random() * Math.PI * 2]);
+  }
+  spawnGrassTuftsForIsland(homeIsland, 4.72, homeGrassSpots);
   for (let i = 0; i < 64; i++) {
     const a = (i / 64) * Math.PI * 2, r = 4050 + Math.random() * 420;
     const px = Math.cos(a) * r, pz = -2450 + Math.sin(a) * r;
@@ -1574,6 +1613,17 @@ import { TransformControls } from 'three/addons/controls/TransformControls.js';
     eTrees.push([tx, tz, 1.5 + Math.random() * 1.9]);
   }
   addForestInstanced(emeraldIsland, 5.8, eTrees);
+  const emeraldGrassSpots = [];
+  for (let i = 0; i < 4800; i++) {
+    const ang = Math.random() * Math.PI * 2;
+    const maxR = organicGrassRadius(4200, ang, 0.2) - 35;
+    const rad = Math.sqrt(Math.random()) * maxR;
+    const gx = Math.cos(ang) * rad, gz = Math.sin(ang) * rad;
+    if (Math.abs(gx) < 42 && Math.abs(gz) < 1440) continue; // Keep runway clear
+    if (gx > 540 && gx < 900 && gz > -780 && gz < -60) continue; // Keep town clear
+    emeraldGrassSpots.push([gx, gz, 2.8 + Math.random() * 3.4, Math.random() * Math.PI * 2]);
+  }
+  spawnGrassTuftsForIsland(emeraldIsland, 5.76, emeraldGrassSpots);
   scene.add(emeraldIsland);
   landingZones.push({ id: 'emerald', name: 'Emerald Valley', x: -18000, y: 6.2, z: -42000, halfW: 64, halfL: 1450, isWater: false });
   regMapIsland('Emerald', -18000, -42000, 4450, '#22c55e');
@@ -1641,6 +1691,17 @@ import { TransformControls } from 'three/addons/controls/TransformControls.js';
     hzTrees.push([tx, tz, 1.5 + Math.random() * 1.9]);
   }
   addForestInstanced(horizonIsland, 5.8, hzTrees);
+  const horizonGrassSpots = [];
+  for (let i = 0; i < 4800; i++) {
+    const ang = Math.random() * Math.PI * 2;
+    const maxR = organicGrassRadius(4550, ang, 0.2) - 35;
+    const rad = Math.sqrt(Math.random()) * maxR;
+    const gx = Math.cos(ang) * rad, gz = Math.sin(ang) * rad;
+    if (Math.abs(gx) < 46 && Math.abs(gz) < 1640) continue; // Keep runway clear
+    if (gx > -880 && gx < -480 && gz > -60 && gz < 700) continue; // Keep town clear
+    horizonGrassSpots.push([gx, gz, 2.8 + Math.random() * 3.4, Math.random() * Math.PI * 2]);
+  }
+  spawnGrassTuftsForIsland(horizonIsland, 5.76, horizonGrassSpots);
   scene.add(horizonIsland);
   landingZones.push({ id: 'horizon', name: 'Horizon Archipelago', x: 6000, y: 6.2, z: -56000, halfW: 68, halfL: 1650, isWater: false });
   regMapIsland('Horizon', 6000, -56000, 4800, '#10b981');
@@ -1787,7 +1848,7 @@ import { TransformControls } from 'three/addons/controls/TransformControls.js';
     wing_straight: { path: './assets/planes/lowpoly/wing_straight.glb', baseSpan: 5.4, halfSpanOffset: true },
     wing_delta:    { path: './assets/planes/lowpoly/wing_delta.glb',    baseSpan: 4.4, halfSpanOffset: true },
     wing_heavy:    { path: './assets/planes/lowpoly/wing_heavy.glb',    baseSpan: 8.6, halfSpanOffset: true },
-    stab_vert:     { path: './assets/planes/lowpoly/stab_vert.glb',     baseH: 2.9 },
+    stab_vert:     { path: './assets/planes/lowpoly/stab_vert.glb',     baseH: 2.9, baseRoot: 2.2 },
     stab_horiz:    { path: './assets/planes/lowpoly/stab_horiz.glb',    baseSpan: 2.6, halfSpanOffset: true },
     stab_ttail:    { path: './assets/planes/lowpoly/stab_ttail.glb',    baseH: 2.6 },
     stab_vtail:    { path: './assets/planes/lowpoly/stab_vtail.glb',    baseH: 2.2 },
@@ -1826,6 +1887,7 @@ import { TransformControls } from 'three/addons/controls/TransformControls.js';
           if (lpSpec.baseLen) { sz = (p.len || lpSpec.baseLen) / lpSpec.baseLen; }
           if (lpSpec.baseSpan) { const sp = (p.span || lpSpec.baseSpan) / lpSpec.baseSpan; sx = sp; }
           if (lpSpec.baseH) { const hs = (p.height || lpSpec.baseH) / lpSpec.baseH; sy = hs; }
+          if (lpSpec.baseRoot && p.root) { sz = p.root / lpSpec.baseRoot; }
           clone.scale.set(sx, sy, sz);
           if (lpSpec.halfSpanOffset) {
             const effSpan = p.span || lpSpec.baseSpan || 5.8;
@@ -3795,6 +3857,7 @@ import { TransformControls } from 'three/addons/controls/TransformControls.js';
     oceanBump.offset.x += dt * 0.018; oceanBump.offset.y += dt * 0.011;
     grassWindUniforms.uWindTime.value = t;
     grassWindUniforms.uWindAmp.value = save.settings.weather === 'storm' ? 0.36 : 0.16;
+    grassWindUniforms.uCamPos.value.copy(camera.position);
     cloudSprites.forEach(c => { c.sprite.position.x += c.speed * dt; if (c.sprite.position.x > 22000) c.sprite.position.x = -22000; });
     carrier.position.x = -7200 + Math.sin(t*0.05)*1800; carrier.position.z = -14500 + Math.cos(t*0.04)*1400;
     carrierZone.x = carrier.position.x; carrierZone.z = carrier.position.z;
@@ -4516,13 +4579,13 @@ import { TransformControls } from 'three/addons/controls/TransformControls.js';
     showToast('Hold SHIFT (or ↑) to spool up • F Flaps • B Brakes');
   }
 
-  const scanAssets = { barrel: null, crate: null, rock: null };
+  const scanAssets = { barrel: null, crate: null };
   function enableShadows(o) { o.traverse(c => { if (c.isMesh) { c.castShadow = true; c.receiveShadow = true; } }); }
   function loadPhotoscannedAssets() {
     const badge = document.getElementById('ui-scans');
     if (location.protocol === 'file:') { badge.textContent = '📷 Scans: local fallback'; return; }
     let loaded = 0;
-    const ok = () => { loaded++; badge.textContent = `📷 Scans: ${loaded}/3`; if (loaded === 3) badge.style.color = '#4ade80'; };
+    const ok = () => { loaded++; badge.textContent = `📷 Scans: ${loaded}/2`; if (loaded === 2) badge.style.color = '#4ade80'; };
     const gl = new GLTFLoader();
     gl.load('./assets/barrel_03/barrel_03_1k.gltf', g => {
       enableShadows(g.scene); scanAssets.barrel = g.scene;
@@ -4534,12 +4597,6 @@ import { TransformControls } from 'three/addons/controls/TransformControls.js';
       enableShadows(g.scene); scanAssets.crate = g.scene;
       [[-10.2,4.9,48,0.2,3.4],[10.6,4.9,43,-0.3,3.2]].forEach(([x,y,z,ry,s]) => {
         const c = g.scene.clone(); c.position.set(x,y,z); c.rotation.y = ry; c.scale.setScalar(s); scene.add(c);
-      }); ok();
-    }, undefined, () => {});
-    gl.load('./assets/rock_face_01/rock_face_01_1k.gltf', g => {
-      enableShadows(g.scene); scanAssets.rock = g.scene;
-      [[-42,4.2,-38,0.4,10],[44,4.2,-52,-0.8,11],[395,20,-455,2.0,11.5],[285,20,-502,-0.6,11.5]].forEach(([x,y,z,ry,s]) => {
-        const r = g.scene.clone(); r.position.set(x,y,z); r.rotation.y = ry; r.scale.setScalar(s); scene.add(r);
       }); ok();
     }, undefined, () => {});
 
